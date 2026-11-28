@@ -25,7 +25,8 @@ La struttura delle cartelle coincide con quella attesa. Le differenze che contan
 1. **Sola libreria standard, per scelta.** `pyproject.toml` dichiara `dependencies = []  # standard library only, on
    purpose`. L'originale non legge né shapefile né GeoTIFF: i confini arrivano in KML, il rilievo come CSV
    ricampionato dal server (ERDDAP), l'uso del suolo come testo ricampionato dal server (WCS). Le fonti di SPEC §7
-   per confini, rilievo e uso del suolo sono invece shapefile e GeoTIFF. Vedi il punto 6 di questo documento.
+   per confini, rilievo e uso del suolo sono invece shapefile e GeoTIFF. I download di prova hanno mostrato che si
+   leggono tutti e tre senza librerie esterne: vedi il punto 6 di questo documento.
 2. **In `geo.py` non cambia solo la proiezione.** Oltre a sostituire Albers con UTM 32N servono un lettore di
    shapefile (`.shp` + `.dbf`) e la conversione da ETRS89-LAEA per la griglia di popolazione. Sono poche decine di
    righe ciascuno, sempre in libreria standard.
@@ -61,31 +62,31 @@ La struttura delle cartelle coincide con quella attesa. Le differenze che contan
     ferrovie. SPEC §4 chiede 1:10m per i fiumi: cambia la scala, non la fonte.
 14. **L'immagine di anteprima è 1200×630**, SPEC §10 chiede 1200×627. Si rigenera in Fase 6.
 
-Nessuna di queste differenze contraddice gli obiettivi di SPEC. Le uniche che chiedono una scelta a Filippo sono
-la 1 (punto 6 qui sotto), la 5 e la 12: stanno in `STATO.md`.
+Nessuna di queste differenze contraddice gli obiettivi di SPEC. Quelle che chiedono una scelta a Filippo sono la 5
+e la 12, più il builder `citizens` (punto 4): stanno in `STATO.md`.
 
 ## 3. Fonti dell'originale: cosa le sostituisce
 
 | Fonte USA (`id`) | A cosa serviva | Destino | Sostituto |
 | --- | --- | --- | --- |
 | `census_boundaries` | Terra, confini di stati e contee | Sostituita | F01, confini ISTAT 2026 di comuni, province, regioni |
-| `census_gazetteer` | Posizione delle città, superficie delle contee | Sostituita | F01 (superficie) e F21: il banner sta sulla cella da 1 km più popolata del comune centrale del SLL |
-| `cbsa_delineation` | Composizione delle aree metropolitane | Sostituita | F03, composizione comune → SLL 2021 |
-| `acs_1yr` | Rese, pannelli di città e stato, barra nazionale, cittadini | Sostituita in parte | Rese da F07 (o riserva, vedi `FONTI.md`); popolazione da F04; reddito da F10. Affitto, valore case, incidenza affitto: `null` |
+| `census_gazetteer` | Posizione delle città, superficie delle contee | Sostituita | Superfici ufficiali da Situas (F01b). Posizione del banner: la cella da 1 km più popolata del comune centrale del SLL (F21). È una regola, non una scelta a mano |
+| `cbsa_delineation` | Composizione delle aree metropolitane | Sostituita | F03, composizione comune → SLL 2021, più il raccordo dei codici comunali (F01b) |
+| `acs_1yr` | Rese, pannelli di città e stato, barra nazionale, cittadini | Sostituita in parte | Rese: vedi punto 7, serve una decisione. Popolazione da F04; reddito da F10. Affitto, valore case, incidenza affitto: `null` |
 | `acs_5yr` | Lenti per contea | Sostituita | F04, F05, F06, F09, F10, F11, F12 (le dieci lenti di SPEC §6) |
 | `pep_population` | Crescita e serie della popolazione | Sostituita | F04, serie 2019–2025 riportata ai confini 2026 |
 | `bea_gdp` | Oro (PIL) | Sostituita | F05, valore aggiunto delle imprese per comune |
 | `bls_qcew` | Distretti e soprannomi | Sostituita | F06, addetti delle unità locali per settore, tutta Italia |
 | `etopo` | Rilievo, profondità del mare | Sostituita | F22, Copernicus DEM GLO-90 |
 | `nlcd` | Uso del suolo | Sostituita | F02, ESA WorldCover 2021 |
-| `natural_earth` | Paesi vicini, laghi, fiumi | Resta, a scala 1:10m | F23 |
+| `natural_earth` | Paesi vicini, laghi, fiumi | Resta in parte, a scala 1:10m | F23 per paesi e regioni confinanti. Fiumi da OpenStreetMap (F17): in Natural Earth mancano Brenta, Isarco e Tagliamento. Laguna e Garda da F02 e F22 |
 | `natural_earth_roads` | Strade e ferrovie | Sostituita | F17, OpenStreetMap; Natural Earth resta come riserva |
-| `eia_860m` | Centrali elettriche | Sostituita | F16 |
+| `eia_860m` | Centrali elettriche | Sostituita | F16: OpenStreetMap, con la banca dati europea JRC come riscontro al posto del GSE |
 | `eia_coal`, `msha_mines`, `eia_shale_plays` | Miniere, giacimenti | Eliminate | Nessun equivalente rilevante nel territorio. Vigneti e meleti (F19) entrano come risorse agricole nella 1.1 |
 | `usace_ports` | Porti | Sostituita | F18, Eurostat |
 | `faa_airports` | Aeroporti | Sostituita | F18, Eurostat |
 | `faf5` | Rotte commerciali | Rimandata alla 1.1 | F08, flussi pendolari tra SLL |
-| `ipeds`, `herd` | Università, spesa in ricerca | Sostituite | F15, iscritti per ateneo. Non c'è l'equivalente della spesa in ricerca: le università si ordinano per iscritti, come dice SPEC §6 |
+| `ipeds`, `herd` | Università, spesa in ricerca | Sostituite | F15, iscritti per ateneo (sei atenei), con coordinate da F13. Non c'è l'equivalente della spesa in ricerca: le università si ordinano per iscritti, come dice SPEC §6 |
 | `nps_boundaries`, `nps_visits` | Parchi nazionali, visitatori | Sostituite | F14 (poligoni e superficie). I visitatori non hanno una fonte: i parchi si ordinano per superficie |
 | `nhl_landmarks` | Monumenti scelti a mano | Sostituita | F13, Wikidata: siti UNESCO e beni culturali ordinati per versioni linguistiche di Wikipedia. Nessuna scelta a mano |
 | `mirta`, `dmdc_personnel`, `oldcc_spending` | Basi, personale e spesa militare | Eliminate | Fuori ambito (SPEC §2) |
@@ -108,7 +109,7 @@ F19 e F20 (versione 1.1), F21 (griglia di popolazione).
 | `states` | `states.json` | Riscritto, stessa forma | Stati = 9 province, con il campo `region` in più |
 | `counties` | `counties.json` | Riscritto, stessa forma | Contee = comuni. È la tabella dell'Explorer |
 | `lenses` | `lenses.json` | Riscritto, stessa forma | Le dieci lenti di SPEC §6 |
-| `districts` | `districts.json` | Riscritto, stessa forma | Quozienti di localizzazione su F06. Soglie dell'originale: quoziente ≥ 1,25 con almeno 1.000 addetti o l'1% del totale; specialità con quoziente ≥ 3. Si copiano, come dice SPEC §6. Catalogo dei distretti rifatto su ATECO, con il distretto turistico in più |
+| `districts` | `districts.json` | Riscritto, stessa forma | Quozienti di localizzazione su F06. Soglie dell'originale: quoziente ≥ 1,25 con almeno 1.000 addetti o l'1% del totale; specialità con quoziente ≥ 3. Si copiano, come dice SPEC §6. Catalogo dei distretti rifatto su ATECO a 3 cifre, con il distretto turistico in più. F06 copre solo le imprese: i due distretti dell'originale basati sul settore pubblico (sedi di governo, difesa) non si possono calcolare e si tolgono |
 | `wonders` | `wonders.json` | Riscritto, stessa forma | Quattro regole di SPEC §6; nessuna voce `curated` |
 | `infrastructure` | `infrastructure.json` | Riscritto, stessa forma | Autostrade e ferrovie da F17, porti e aeroporti da F18 |
 | `resources` | `resources.json` | Riscritto, ridotto | Solo centrali ≥ 10 MW (F16). Via miniere e giacimenti |
@@ -134,18 +135,20 @@ Nella Fase 0 `web/` non si modifica. Dalla Fase 1 in poi, in ordine:
 
 ## 6. Dipendenze
 
-Proposta: **nessuna dipendenza nuova**, come l'originale. Le tre letture che la libreria standard non offre già si
-scrivono a mano in `pipeline/core/`, con i loro test:
+**Nessuna dipendenza nuova**: il progetto resta a sola libreria standard, come l'originale. Le letture che la
+libreria standard non offre già si scrivono a mano in `pipeline/core/`, ciascuna con il suo test:
 
-| Formato | Serve per | Come |
-| --- | --- | --- |
-| Shapefile (`.shp` + `.dbf`) | F01 | Lettore di poligoni con `struct`: il formato è pubblico e semplice |
-| GeoTIFF | F02, F22 | Vedi `FONTI.md`: dipende da compressione e struttura interna dei file, verificate nel download di prova |
-| ETRS89-LAEA → geografiche | F21 | Formule di Snyder, come già fa `geo.py` per Albers |
+| Formato | Serve per | Come | Verificato nella Fase 0 |
+| --- | --- | --- | --- |
+| Shapefile (`.shp` + `.dbf`) | F01 | Lettore di poligoni con `struct` | Sì: letti campi e conteggi (842 comuni) |
+| GeoTIFF a tessere, DEFLATE | F02, F22 | `struct` per l'intestazione, `zlib` per le tessere, più il predittore in virgola mobile per il rilievo | Sì: stessi valori di GDAL su entrambe le fonti |
+| GML | F14 | `xml.etree.ElementTree.iterparse` | Sì |
+| UTM 32N ⇄ geografiche | Tutta la mappa | Formule di Krüger per la proiezione trasversa di Mercatore | No: da scrivere in Fase 1, con test |
+| ETRS89-LAEA → geografiche | F21 | Formule di Snyder, come già fa `geo.py` per Albers | No: da scrivere in Fase 1, con test |
 
-Se il lettore GeoTIFF si rivelasse troppo fragile, l'alternativa è una dipendenza usata **solo dalla pipeline**
-(`rasterio` oppure `tifffile` + `numpy`): il sito pubblicato non cambia, ma si rinuncia a "sola libreria standard".
-È una delle decisioni in `STATO.md`.
+L'unica modifica a `pipeline/core/fetch.py` è una pausa minima tra le richieste verso lo stesso sito: serve per il
+limite di 5 richieste al minuto dell'API ISTAT e per quello di Wikidata. Va anche cambiato il nome con cui la
+pipeline si presenta ai server (oggi `civ-usa-visualizer/0.1`).
 
 ## 7. Rese: corrispondenza provvisoria dei settori
 
@@ -159,5 +162,16 @@ L'originale raggruppa così i settori (in `pipeline/build/yields.py`), contando 
 | Cultura | Arte, spettacolo e tempo libero | R |
 | Oro | PIL, tutti i settori | Valore aggiunto delle imprese di industria e servizi (F05) |
 
-La tabella definitiva va in `docs/RESE.md` in Fase 2, dopo aver visto quante classi di settore la fonte pubblica
-davvero per comune (vedi F07 in `FONTI.md`).
+**La fonte prevista non basta.** F07 pubblica gli occupati residenti per comune in sei macro-settori soltanto, e solo
+per il 2021 (vedi `FONTI.md`). Cibo e Produzione si ricavano; Scienza e Cultura no, perché le loro sezioni sono fuse
+con altre. Le strade possibili:
+
+| Strada | Cibo | Produzione | Scienza | Cultura | Contro |
+| --- | --- | --- | --- | --- | --- |
+| A. Addetti delle imprese nel luogo di lavoro (F06, 2024), più F07 per il Cibo | F07, classe A (2021) | F06: B, C, F | F06: M, J | F06: R | Deroga a SPEC §6: conta chi lavora nel SLL, non chi ci abita. Due anni diversi. Mancano i lavoratori pubblici |
+| B. Solo occupati residenti (F07, 2021) | Classe A | Classe «industria», che contiene anche energia e acqua | `null` | `null` | Due rese su quattro vuote in tutte le città |
+
+Proposta: la strada A. È la scelta di swissciv (addetti nel luogo di lavoro), usa il dato più recente e più
+dettagliato, e lo stesso file alimenta già i distretti. Per i SLL, che ISTAT costruisce proprio in modo che la
+maggior parte dei residenti lavori dentro l'area, la differenza tra luogo di lavoro e di residenza è piccola. La
+decisione spetta a Filippo (`STATO.md`); la tabella definitiva va in `docs/RESE.md` in Fase 2.
