@@ -24,7 +24,8 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
 | Section | Status |
 |---|---|
 | Pipeline conventions, world.json | Adapted (Phase 1) |
-| states.json, nation.json, lenses.json, cities.json | Shape unchanged; built in reduced form (economic figures null, land lenses only, no cities) until Phases 2 and 4. The text below still describes the original US content |
+| cities.json, states.json, nation.json, citizens.json, `_comuni` | Adapted (Phase 2): built from the Istat sources; shape unchanged, additions marked **(fork)** |
+| lenses.json | Shape unchanged; land lenses only until Phase 4 |
 | counties.json, resources.json, optional map-layer files | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
@@ -44,6 +45,18 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
   province index of every cell inside the regions' outlines, land or water: the lagoon belongs to Venezia), `elev` and
   `pop` (census 2021 residents per cell, same as world.json).
   Builders that need to know whether a cell is land of the regions must use `owner[cell] >= 0`.
+* The **`_comuni` interim (fork)** (made by `comuni`) holds every municipal figure on the **842 codes of 1 January
+  2026**, brought there before any sum (SPEC section 5, rule 5) with the Situas crosswalk (old code → 2026 code;
+  codes created after 2018 are their own target; an unknown code fails the build). Mergers add up; a suppressed
+  (null) part makes the merged value null, never reconstructed. `comuni: {code: {code, name, name_it, name_other,
+  province (3 digits), abbr, area_km2, sll, population: {"2019": n, …, "2025": n}, age_bands: {"0_14", "15_17",
+  "18_34", "35_64", "65_plus"} (latest year), value_added (euro | null), value_added_suppressed, sbs_persons_employed
+  (| null), asia: {total, sections: {"B" … "S"}} (persons employed where they work, annual averages; a missing
+  section = none), census: {total, "A", "0011", "0026", "0091", "0092", "0093"} (employed residents)}}`, `years:
+  {population: [2019 … 2025], age, sbs, asia, census}`, `merges: {"<source>_<year>": {2026 code: [source codes]}}`,
+  `provinces_published: {population: {3-digit code: n}, sbs: {province name: {persons_employed, value_added}}}`. The
+  builder asserts that every year's population sums to the source's total, that each province's latest population
+  equals the published total, and that ASIA has exactly the 842 codes.
 * **Territory settings (fork)** live in `pipeline/core/region.py`: `HEX_KM` (hex radius, 1.5), `MARGIN_KM`, the ISTAT
   region codes, the boundary year and the whole-degree window for raster tiles. Nothing else hard-codes them.
 * Python is **standard library only**. Downloads go through `Source.download()` (or `Source.download_prefix()` for the
@@ -135,81 +148,113 @@ along their border (within one hex). `rank` (2, 4, 6 or 7: smaller is wider) fol
 
 ## cities.json
 
-A list sorted by population, descending:
+Built by `pipeline/build/cities.py` (Phase 2). A list sorted by population, descending. A city is a **local labour
+system (SLL 2021)** whose central municipality is in the two regions: 52 today.
 
 ```jsonc
 {
-  "id": "35620",                  // 5-digit CBSA code
-  "name": "New York", "full": "New York-Newark-Jersey City, NY-NJ Metro Area",
-  "states": ["NY", "NJ"], "metro": true, "capital": false,   // capital: the national capital (Washington)
-  "x": 3912.1, "y": 1100.4,       // principal city's true position (map km)
-  "cell": 4567,                   // land cell (owner >= 0), unique per city where possible; banners anchor here
-  "population": 20112448, "employed": 9876543,
-  "yields": {"food": 15523, "production": 1059252, "gold": 2.1e12, "science": 1470849, "culture": 252479},  // any may be null
-  "jobs": {"agriculture": 123, "...": null},
-  "median_income": 98000, "median_rent": 1700, "home_value": 650000, "unemployment": 0.0578, "rent_burden": 0.227,
-  "gdp": 2.1e12, "gdp_year": 2024,                       // BEA, current dollars; null if unavailable
-  "gdp_by_industry": {"manufacturing": 1.2e11, "...": null},  // optional. BEA-withheld (D) county values are
-                       // recovered from parent/sibling lines, else the parent's remainder is split in national proportions
-  "gdp_undisclosed": null,          // optional: total minus the industries above when some stay null (usd), else null
-  "gdp_estimated": ["utilities"],   // optional: industries whose value includes an apportioned county figure, or null
-  "growth": 0.0174, "growth_years": [2021, 2025],         // population change, see below
-  "counties": ["34003", "36005", "..."],                  // member county GEOIDs (OMB delineation, list 1), sorted
-  "footprint": [3721, 3722, 3845, "..."],                 // US land cells of the metro, sorted (see below)
-  "pop_series": {"2020": 20081935, "2021": 19708911, "...": null, "2025": 20112448},  // PEP, or null
-  "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 12, "growth": 301,
-            "food": 1, "production": 1, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
-  "peers": ["31080", "16980", "..."]                      // ids of the 5 cities closest in population
+  "id": "0528",                   // 4-digit SLL 2021 code (Istat)
+  "name": "Padova", "full": "Sistema locale del lavoro di Padova",   // name: the central municipality's Istat name,
+                                  // bilingual where there is one ("Bolzano/Bozen")
+  "states": ["PD", "VE"],         // abbrs of the provinces of its members in the regions, most populous first
+  "metro": true, "capital": false, // every city: there is no national capital on this map
+  "x": 133.8, "y": 204.8,         // centre of the banner cell (map km), see "Position"
+  "cell": 8696,                   // land cell of the regions (owner >= 0), unique per city; banners anchor here
+  "population": 636092,           // residents on 1 January of nation.json `year` (Istat), members in the regions
+  "employed": 284624,             // employed residents aged 15+ (Istat permanent census, nation.json years.employed)
+  "yields": {"food": 5121, "production": 76992, "gold": 14919243000, "science": 36722, "culture": 1853},  // see docs/RESE.md
+  "jobs": {"agriculture": 5121, "mining": 10, "manufacturing": 59043, "...": 0},  // persons employed by industry (below)
+  "median_income": null, "median_rent": null, "home_value": null, "unemployment": null, "rent_burden": null,  // no source
+  "gdp": 14919243000, "gdp_year": 2023,   // = yields.gold, euro: value added of firms (not GDP), see below
+  "gdp_by_industry": null,                // no municipal source
+  "gdp_suppressed": [],                   // (fork) members whose value added Istat suppressed, left out of gdp
+  "growth": 0.0026, "growth_years": [2019, 2025],
+  "counties": ["027003", "..."],          // member municipalities inside the regions (6-digit codes, 2026), sorted
+  "centre": "028060",                     // (fork) the central municipality
+  "members_outside": [],                  // (fork) members outside the regions (they never count), sorted
+  "footprint": [7939, 8033, "..."],       // land cells of the regions that make up the city, sorted (see below)
+  "pop_series": {"2019": 634412, "...": 0, "2025": 636092},
+  "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 25, "growth": 23,
+            "food": 2, "production": 1, "gold": 1, "science": 1, "culture": 3},   // 1 = top; null if value null
+  "peers": ["0525", "0505", "..."]        // ids of the 5 cities closest in population
 }
 ```
 
-* **`footprint`**: the hexes that make up the metro on the map (City view). A US land cell (`owner >= 0`) belongs to
-  a city when at least 4 of its 7 county samples (`_world.county_samples`) fall in the CBSA's member counties. The
-  city's own `cell` is always included, even when it fails that test (a small metro, or a banner cell nudged away), so
-  `footprint` is never empty. A cell is in at most one footprint by the majority rule, but a city's own `cell` may also
-  sit in a bigger neighbour's footprint.
-* **`counties`**: the CBSA's member counties from the OMB delineation (`cbsa_delineation`, list 1), the same list GDP is
-  summed over. Some may be outside the map's county list (none are, today).
-* **`pop_series`**: `{year (string): population}` for every year of the population-estimates vintage (2020 … latest,
-  `pep_population`), on today's metro borders. A year without an estimate is `null`; the whole field is `null` when the
-  CBSA is not in the estimates or its county list there differs from the delineation (the same guard as `growth`).
-  These are PEP numbers, so the latest year will not equal the ACS `population`.
-* **`ranks`**: rank among all cities in cities.json (metro and micro), 1 = highest, for `population`, `gdp`,
-  `gdp_per_capita` (`gdp / population`), `growth` (1 = fastest growing) and each yield key. `null` where the value is
-  null; non-null ranks are a permutation of 1..N, ties broken by population.
+* **Members (SPEC section 5, rules 1-2)**: the SLL's municipalities from Situas, on the boundaries of 1 January 2026.
+  Every figure sums only the members inside the regions (`counties`); the others are listed in `members_outside`
+  (Verona: two in Lombardy; Storo, Pieve di Cadore). Municipalities of the regions whose SLL is centred outside get no
+  city: nation.json `outside_sll` lists them.
+* **Figures** come from the `_comuni` interim, where every source is already on the 2026 codes. `population` and
+  `pop_series` (every year of `nation.years.pop_series`, on today's members, so like for like) from Istat's resident
+  population; `employed` and Food from the 2021 census (residents); the other yields and `jobs` from ASIA local units
+  2024 (where people work); Gold from the value added of firms 2023. Definitions, sector table and caveats:
+  `docs/RESE.md` and `pipeline/build/yields.py`.
+* **`jobs`** keys (Italian labels in nation.json `industries`): agriculture (census, residents), mining (B),
+  manufacturing (C), utilities (D + E), construction (F), **trade (G; new key: wholesale + retail)**, transportation
+  (H), accommodation (I), information (J), finance (K), real_estate (L), professional (M), admin (N), education (P),
+  health (Q), arts (R), other (S). No `public_admin` (O: not in ASIA), `wholesale`, `retail`, `management`. Values
+  are whole persons (ASIA's annual averages summed, then rounded).
+* **Gold (`gdp`)** = the sum of the members' value added; a member Istat suppressed (2023: Arsiero 024007 and Laghi
+  024049, in Schio's SLL) is left out and listed in `gdp_suppressed` (never reconstructed). `gdp` is null only if every
+  member is suppressed. Unit `eur`.
+* **Position (fork rule)**: the banner cell is the hex with the most census residents (`_world.pop`) among the hexes
+  whose municipality (`_world.county`) is the central municipality; if it has none, among the hexes where one of its
+  7 sample points falls. Ties: more samples in the municipality, then the lower cell index. Bigger cities choose first;
+  a taken hex passes to the next candidate, then to the nearest free land cell of the regions within 2 rings. `x`, `y`
+  = that hex's centre. The rule is also written in nation.json `position_rule`.
+* **`footprint`**: a land cell of the regions (`owner >= 0`) belongs to a city when at least 4 of its 7 municipality
+  samples (`_world.county_samples`) fall in the city's `counties`. The city's own `cell` is always included, so
+  `footprint` is never empty.
+* **`ranks`**: rank among all cities, 1 = highest, for `population`, `gdp`, `gdp_per_capita` (`gdp / population`),
+  `growth` (1 = fastest growing) and each yield key. `null` where the value is null; non-null ranks are a permutation of
+  1..N, ties broken by population.
 * **`peers`**: the 5 other cities whose population is closest to this one's, by ratio (|log(p / q)|), nearest first.
 
-**Growth** (cities, states and `nation.nation`): `growth = population(end) / population(2021) - 1`, a fraction
-(0.0174 = +1.74%), over `growth_years = [2021, end]`, where `end` equals nation.json `year` (the ACS year the panels
-show). Both populations come from one vintage of the Census population estimates (PEP, source `pep_population`), which
-estimates every year on the current (July 2023) metro delineations and with the same methods. So a city's growth is
-like for like: no county added or dropped between the two years (e.g. Chicago without Kenosha County in both years,
-Connecticut's planning regions back to 2020, renamed areas such as Kiryas Joel-Poughkeepsie-Newburgh), and no mix of
-estimate vintages. `population` itself stays the ACS 1-year total; the two are different estimates and will not
-divide exactly. The same `growth_years` is used in every file; it is null only when no estimates were fetched.
-`growth` is **null** (never a guess) when:
+**Growth** (cities, states and `nation.nation`): `growth = population(end) / population(2019) - 1`, a fraction, over
+`growth_years = [2019, end]`, where `end` equals nation.json `year` (2025). Both populations are Istat's resident
+population on 1 January, each brought to the 2026 municipalities before summing, so a city or province is compared on
+the same territory in both years. `growth` is **null** (never a guess) above ±25% (the original's sanity cap; nothing
+comes near it). Today every city, every province and the nation have a rate. `check` fails if a state or the nation has
+none while `growth_years` is set, if rows disagree on `growth_years`, or if it does not end at nation.json `year`.
 
-* |growth| > 25% (a sanity cap; no area comes near it);
-* for cities: the CBSA is not in the PEP metro file, or its member counties there differ from the OMB delineation
-  the rest of the map uses (`cbsa_delineation`). See `pipeline/build/growth.py`.
-
-Currently every city, every state and the nation have a rate. `check` fails if a state or the nation has none while
-`growth_years` is set, if rows disagree on `growth_years`, or if it does not end at nation.json `year`.
+**Checks** (`cities.check`, the Phase 2 closing criteria): 52 cities; banner cells on land of the regions and unique;
+the ten most populous listed for a human to judge; every null yield explained (only Gold, by `gdp_suppressed`);
+population of the cities + of the `outside_sll` municipalities = the nation's population; `pop_scale` lets the third
+city reach the top city-art tier.
 
 ## states.json
 
-A list in the same order as world.json `states`, each with the same economic fields as a city (`population`, `employed`,
-`yields`, `jobs`, medians, `unemployment`, `rent_burden`, `gdp`, …) plus `fips`, `abbr`, `name`,
-`growth`/`growth_years` (as above), `ranks: {yieldKey: 1..49}` (1 = largest), and `label: {x, y, angle, size}` (null
-for a state without hexes, i.e. DC). `label` is an optional suggested anchor for the big state name: `angle` in degrees
-clockwise, `size` a suggested font height in map km, clamped to 14..110 km. The 14 km minimum can exceed very small
-states (RI, DE), so the frontend should still clamp or hide those labels. The frontend may compute its own.
+Built by `pipeline/build/states.py`. A list of the nine **provinces**, in the same order as world.json `states`, each
+with the same economic fields as a city (`population`, `employed`, `yields`, `jobs`, medians, `unemployment`,
+`rent_burden`, `gdp`, `gdp_year`, `gdp_by_industry`, `gdp_suppressed`, `growth`/`growth_years` as above), summed over
+the province's municipalities, plus `fips` (3-digit province code), `abbr`, `name`, **(fork)** `region`,
+`region_name`, `area_km2` (as world.json), `ranks: {yieldKey: 1..9}` (1 = largest), and `label: {x, y, angle, size}`.
+
+```jsonc
+{"fips": "024", "abbr": "VI", "name": "Vicenza", "region": "05", "region_name": "Veneto", "area_km2": 2722.4814,
+ "population": 854163,                   // must equal Istat's published provincial total (the build fails otherwise)
+ "population_published": 854163,         // (fork) that published total
+ "gdp": 22046514000, "gdp_year": 2023,   // = yields.gold: the PUBLISHED provincial value added (euro)
+ "gdp_comuni": 21972072000,              // (fork) sum of the disclosed municipal value added (null if none)
+ "gdp_suppressed": ["024007", "024049"], // (fork) municipalities whose value added Istat suppresses
+ "...": "the other economic fields, ranks, label, land, energy"}
+```
+
+* **Gold**: the province's value added as Istat publishes it (matched by name; an unmatched name fails the build). It
+  includes the suppressed municipalities, so `gdp − gdp_comuni` is their value added plus the source's rounding
+  (thousands of euro). `check` (the Phase 2 criterion agreed with Filippo): with no suppressed municipality the gap
+  must be within 500 € per municipality of the province; otherwise it must be positive, and the check line names the
+  suppressed municipalities. 2023: only Vicenza has any (gap 74,442,000 €); elsewhere the gap is at most 5,000 €.
+* **`label`** is an optional suggested anchor for the big province name: `angle` in degrees clockwise, `size` a
+  suggested font height in map km, clamped to the original's 14..110 km scaled to the hex size. The frontend may
+  compute its own.
 
 Also, per state:
 
 ```jsonc
 "land": {"forest": 0.312, "crop": 0.204, "pasture": 0.051, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
-         "developed": 0.044},   // or null (no hexes, i.e. DC)
+         "developed": 0.044},   // or null (no hexes)
+"energy": null                  // not built yet (resources.json, Phase 3); the shape below is the original's
 "energy": {"unit": "MW", "total": 30530,
            "by_type": {"nuclear": 3937, "hydro": 0, "coal_plant": 0, "gas_plant": 5100, "geothermal": 0,
                        "pumped_storage": 0, "wind": 0, "solar": 7250, "battery": 4200},
@@ -219,27 +264,50 @@ Also, per state:
 
 * **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
   (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
-  without such cells (DC).
+  without such cells.
 * **`energy`**: MW summed from resources.json items whose `cell` is in the state, for every resource type with unit
   `MW` (all such types appear; `0` means no mapped site, a real zero for the map, not for the state). **It only counts
-  the mapped sites above each type's threshold** (e.g. gas plants ≥ 1,500 MW, wind ≥ 500 MW per hex; see the types'
-  `description`), so it is **not** the state's total generating capacity; `note` says so in plain words for the UI.
-  Items count in their resources.json `state`; a site EIA files once per state (Hoover Dam, AZ + NV) is one item
-  and counts in the state of its larger part. `sites` = number of mapped sites per type.
-  `energy` is `null` if resources.json was not built.
+  the mapped sites above each type's threshold** (see the types' `description`), so it is **not** the state's total
+  generating capacity; `note` says so in plain words for the UI. `sites` = number of mapped sites per type.
+  `energy` is `null` if resources.json was not built (today).
 
 ## nation.json
 
+Built by `pipeline/build/cities.py`.
+
 ```jsonc
 {
-  "vintage": "ACS 2025 1-year", "year": 2025,
-  "gdp_vintage": "BEA CAGDP2, 2024",
-  "nation": { /* same economic shape as a city */ },
-  "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
-              "unit": "workers|usd", "description": "..."}],
-  "industries": {"agriculture": "Agriculture, forestry, fishing & hunting"}
+  "vintage": "Istat, Popolazione residente al 1° gennaio, 2019–2025", "year": 2025,
+  "gdp_vintage": "Istat, risultati economici delle imprese a livello territoriale, 2023 (…)",
+  "nation": { /* same economic shape as a city, over ALL 842 municipalities (also those without a city), with: */
+    "gdp": 139559217000,               // = yields.gold: the sum of the nine PUBLISHED provincial totals
+    "gdp_comuni": 139484779000,        // (fork) sum of the disclosed municipal value added
+    "gdp_suppressed": ["024007", "024049"],
+    "population_published": 5939724   // (fork) sum of the published provincial totals (= population)
+  },
+  "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Cibo", "color": "#7fbf3f",
+              "unit": "workers|eur", "industries": ["agriculture"], "description": "..."}],   // gold: "eur"
+  "industries": {"agriculture": "Agricoltura, silvicoltura e pesca (A): occupati residenti, censimento 2021", "...": "..."},
+  // (fork) additions
+  "jobs_note": "...",                  // what `jobs` counts, in Italian
+  "pop_scale": 8.3,                    // SPEC section 5, rule 4, see below
+  "pop_scale_rule": "...",
+  "years": {"population": 2025, "growth": [2019, 2025], "pop_series": [2019, …, 2025], "age": 2025,
+            "employed": 2021, "food": 2021, "jobs": 2024, "production": 2024, "science": 2024, "culture": 2024,
+            "gold": 2023},             // which year each figure refers to
+  "position_rule": "...",              // the banner position rule (cities.json "Position"), in Italian
+  "outside_sll": [{"sll": "0337", "name": "MANTOVA", "comuni": ["023084"], "population": 2959}]
+                                       // municipalities of the regions whose SLL is centred outside: no city
 }
 ```
+
+* **`pop_scale`**: 5,000,000 (the `megalopolis` tier of `web/js/render/art/city.js`) divided by the population of the
+  third most populous city, rounded **up** to two significant digits, so the three most populous cities (Padova,
+  Venezia, Verona) reach the largest city art once the frontend multiplies populations by it (frontend change pending).
+* **`outside_sll`**: SPEC section 5, rule 2. 2025: 17 municipalities in 5 SLL (Mantova, Poggio Rusco, Lignano
+  Sabbiadoro, Pordenone, Ferrara), `name` as Istat writes the SLL. With `population`, so that cities + these =
+  `nation.population` (checked).
+* The yields' descriptions and the `industries` labels are in Italian and name the source year.
 
 ## lenses.json
 
@@ -391,56 +459,50 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 
 ### citizens.json (lazy)
 
-Per metro, the citizen mix for the City View's person icons, from ACS 1-year (`acs_1yr`), built by
-`pipeline/build/citizens.py`. Figures are computed in the pipeline with **largest-remainder rounding** (each row's
-figures sum exactly to its `figures` count), so the frontend only draws icons. About 950 kB: load on demand.
+Per city, the citizen mix for the City View's person icons, built by `pipeline/build/citizens.py`. **Version 1 fills
+only the age row** (agreed with Filippo), from Istat's resident population by age on 1 January of `year`
+(`istat_population`, through the `_comuni` interim), summed over the city's `counties` (members inside the regions).
+The other four rows have no municipal source in version 1 and are `null` in every city and in the national row. Figures
+are computed in the pipeline with **largest-remainder rounding** (each row's figures sum exactly to its `figures`
+count), so the frontend only draws icons.
 
 ```jsonc
 {
-  "version": 1, "vintage": "ACS 2025 1-year", "year": 2025, "sources": ["acs_1yr"],
+  "version": 1, "vintage": "Istat, popolazione residente per età al 1° gennaio 2025", "year": 2025,
+  "sources": ["istat_population"],
   "figures": {"workforce": 20, "age": 10, "commute": 10},   // icons per row (education/nativity have no figures)
-  "rows": {"workforce": "Employed civilians 16+ by occupation", "age": "…", "commute": "…", "education": "…", "nativity": "…"},
-  "groups": {   // the categories of each row, in display order
-    "workforce": [{"key": "executive", "label": "Executives & managers", "icon": "c-executive",
-                   "lines": "C24010 004 (male lines; female = male + 36)"},
+  "rows": {"workforce": "Occupati per professione", "age": "Residenti per età", "commute": "…", "education": "…", "nativity": "…"},
+  "groups": {   // the categories of each row, in display order; labels in Italian
+    "workforce": [{"key": "executive", "label": "Dirigenti e imprenditori", "icon": "c-executive",
+                   "lines": "Nessuna fonte comunale nella versione 1: riga vuota (null)"},
                   {"key": "engineer"}, {"key": "scholar"}, {"key": "healer"}, {"key": "service"}, {"key": "clerk"},
                   {"key": "farmer"}, {"key": "builder"}, {"key": "maker"}],
-    "age": [{"key": "child"}, {"key": "young"}, {"key": "midlife"}, {"key": "elder"}],
+    "age": [{"key": "child", "label": "Bambini e ragazzi (0–17 anni)", "icon": "c-child",
+             "lines": "Istat, popolazione residente per età: classi 0–14 + 15–17"},
+            {"key": "young"}, {"key": "midlife"}, {"key": "elder"}],
     "commute": [{"key": "drove_alone"}, {"key": "carpool"}, {"key": "transit"}, {"key": "walk"}, {"key": "other"}, {"key": "home"}],
     "education": [{"key": "less_than_hs"}, {"key": "high_school"}, {"key": "some_college"}, {"key": "bachelors"}, {"key": "graduate"}],
     "nativity": [{"key": "born_in_state"}, {"key": "other_state"}, {"key": "native_abroad"}, {"key": "foreign_born"}]
-  },   // every entry has "label", "lines" and a suggested "icon" id (c-*; not yet in icons.js: fall back to a person)
+  },   // every entry has "label", "lines" (where its figure comes from) and a suggested "icon" id
   "rule": {"specialist_high": 1.5, "specialist_low": 0.67, "min_share": 0.01, "max_high": 4, "max_low": 2, "text": "…"},
-  "national": { /* a row for the US (geos 0100000US); "specialists": [] and no "reliable" */ },
-  "cities": {"41940": { /* a row */ }}   // every cities.json id; a city absent from all five tables → null
+  "national": { /* the two regions together (all 842 municipalities); "specialists": [] and no "reliable" */ },
+  "cities": {"0528": { /* a row */ }}   // every cities.json id
 }
 // a row:
 {
-  "workforce": {"total": 1056000, "counts": {"executive": 211000, …}, "shares": {"executive": 0.2, …},
-                "figures": {"executive": 4, …}} | null,      // null when Census left the CBSA out of C24010
-  "age": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}, "median": 38.4 /* B01002_001, or null */} | null,
-  "commute": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}} | null,   // workers 16+ (C08301_001)
-  "education": {"total": …, "counts": {…}, "shares": {…}, "bachelors_plus": 0.57} | null,  // adults 25+
-  "nativity": {"total": …, "counts": {…}, "shares": {…}, "foreign_born": 0.42, "born_in_state": 0.31} | null,
-  "specialists": [{"row": "workforce", "key": "engineer", "share": 0.26, "national": 0.074, "ratio": 3.5}],
-  "reliable": true   // false for micropolitan areas (1-year margins of error are large there; the UI greys them)
+  "workforce": null, "commute": null, "education": null, "nativity": null,   // no source in version 1
+  "age": {"total": 636092, "counts": {"child": 91358, "young": 111856, "midlife": 275602, "elder": 157276},
+          "shares": {"child": 0.144, …}, "figures": {"child": 1, "young": 2, "midlife": 4, "elder": 3}, "median": null /* no median age by municipality in the source used */},
+  "specialists": [],   // same shape as the original's; none today: no city's age share reaches 1.5× or 0.67× the regions'
+  "reliable": true   // registry counts, not survey estimates: true everywhere
 }
 ```
 
-* `counts` are whole people (rounded estimates); `shares` = count ÷ `total`, 3 decimals; every category of a row is
-  present (a category can be 0). A row is null when Census left the CBSA out of that table (2025: 15 cities have no
-  C24010 row, 10 no C08301 row) — never zeros.
-* `specialists`: categories of any row whose share is ≥ 1.5× (up to 4, strongest first) or ≤ 0.67× (up to 2,
-  strongest first) the national share; categories under 1% both in the city and nationally are skipped as noise.
-  Ratios are computed from unrounded shares. Use them for the up/down chevrons and the "great person" call-out.
-
-Category → lines (C24010 male line, female = +36): executive 004; engineer 007; scholar 011; healer 016 + 020; service
-019 − 020; clerk 027; farmer 031; builder 030 − 031; maker 034 (they sum to `C24010_001`). Age (B01001 male, female = +24):
-child 003-006, young 007-012, midlife 013-019, elder 020-025. Commute (C08301): drove_alone 003, carpool 004, transit 008,
-walk 009, other 010, home 011 (shares of workers, not of all people). Education (C15003): less_than_hs 002-009,
-high_school 010-011, some_college 012-014, bachelors 015, graduate 016-018. Nativity (B05002): born_in_state 003,
-other_state 004, native_abroad 002 − 003 − 004, foreign_born 013. All five sums were verified to equal each table's
-total line on the national row. Labels are plain words (original names; no game's unit names).
+* `counts` are whole people; `total` = their sum = the population of the row; `shares` = count ÷ `total`, 3 decimals.
+* Age bands (Istat): child = 0–14 + 15–17, young = 18–34, midlife = 35–64, elder = 65 and over.
+* `specialists`: categories whose share is ≥ 1.5× (up to 4, strongest first) or ≤ 0.67× (up to 2, strongest first)
+  the share of the two regions; categories under 1% both in the city and in the regions are skipped as noise. Ratios
+  are computed from unrounded shares.
 
 ### districts.json (lazy)
 
