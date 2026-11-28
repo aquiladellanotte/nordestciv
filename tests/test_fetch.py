@@ -271,5 +271,114 @@ class FetchTest(unittest.TestCase):
         self.assertFalse(fetch._retryable(KeyboardInterrupt()))
 
 
+class FakeClock:
+    """Stands in for time.monotonic/time.sleep: sleeping advances the clock, nothing really waits."""
+
+    def __init__(self):
+        self.now = 1000.0
+        self.sleeps = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class ThrottleTest(unittest.TestCase):
+    """The per-host minimum interval, with a fake clock and a fake transfer (no network)."""
+
+    URL = "https://quota.example.org/data/x"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.clock = FakeClock()
+        self.requests = []  # clock time at which each transfer started
+        self.failures = 0  # how many of the next transfers fail with a 503
+        patches = [
+            mock.patch.object(fetch, "RAW", Path(self.tmp.name)), mock.patch.object(fetch, "OFFLINE", False),
+            mock.patch.object(fetch, "BACKOFF", 2.0), mock.patch.dict(fetch.MIN_INTERVAL, clear=True),
+            mock.patch.dict(fetch._LAST_REQUEST, clear=True),
+            mock.patch.object(fetch.time, "monotonic", self.clock.monotonic),
+            mock.patch.object(fetch.time, "sleep", self.clock.sleep),
+            mock.patch.object(fetch, "_fetch_to", self._fake_fetch), mock.patch("builtins.print"),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _fake_fetch(self, url, tmp, timeout, headers, expect_binary):
+        self.requests.append(self.clock.now)
+        self.clock.now += 5  # each transfer takes 5 s
+        if self.failures:
+            self.failures -= 1
+            raise urllib.error.HTTPError(url, 503, "busy", {}, None)
+        tmp.write_bytes(BODY)
+        return hashlib.sha256(BODY).hexdigest(), len(BODY)
+
+    def test_unthrottled_host_never_waits(self):
+        fetch.download("src", self.URL, "a.csv")
+        fetch.download("src", self.URL, "b.csv")
+        self.assertEqual(self.clock.sleeps, [])
+        self.assertEqual(self.requests, [1000.0, 1005.0])
+
+    def test_requests_are_spaced_from_the_end_of_the_previous_one(self):
+        fetch.throttle("Quota.Example.org", 20)
+        fetch.download("src", self.URL, "a.csv")
+        fetch.download("src", self.URL, "b.csv")
+        self.assertEqual(self.requests, [1000.0, 1025.0])  # first ended at 1005, +20
+        self.assertEqual(self.clock.sleeps, [20.0])
+        fetch.download("src", self.URL, "a.csv")  # cached: no request, no wait
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.clock.sleeps, [20.0])
+
+    def test_no_wait_when_enough_time_has_passed(self):
+        fetch.throttle("quota.example.org", 20)
+        fetch.download("src", self.URL, "a.csv")
+        self.clock.now += 60
+        fetch.download("src", self.URL, "b.csv")
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_other_hosts_are_not_delayed(self):
+        fetch.throttle("quota.example.org", 20)
+        fetch.download("src", self.URL, "a.csv")
+        fetch.download("src", "https://other.example.org/x", "b.csv")
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_retries_respect_the_interval(self):
+        fetch.throttle("quota.example.org", 20)
+        self.failures = 2
+        fetch.download("src", self.URL, "a.csv")
+        # attempt 1 at 1000 (fails at 1005); backoff 2 s, then 18 s more; attempt 2 at 1025 (fails at 1030);
+        # backoff 4 s, then 16 s more; attempt 3 at 1050.
+        self.assertEqual(self.requests, [1000.0, 1025.0, 1050.0])
+        gaps = [b - (a + 5) for a, b in zip(self.requests, self.requests[1:])]
+        self.assertTrue(all(g >= 20 for g in gaps), gaps)
+        self.assertEqual(self.clock.sleeps, [2.0, 18.0, 4.0, 16.0])
+
+    def test_failed_request_still_counts(self):
+        fetch.throttle("quota.example.org", 20)
+        self.failures = 1
+        with mock.patch.object(fetch, "RETRIES", 1), self.assertRaises(urllib.error.HTTPError) as cm:
+            fetch.download("src", self.URL, "a.csv")
+        cm.exception.close()
+        fetch.download("src", self.URL, "a.csv")
+        self.assertEqual(self.requests, [1000.0, 1025.0])
+
+    def test_largest_declared_interval_wins(self):
+        fetch.throttle("quota.example.org", 20)
+        fetch.throttle("quota.example.org", 5)
+        self.assertEqual(fetch.MIN_INTERVAL["quota.example.org"], 20.0)
+
+    def test_url_exists_is_throttled(self):
+        fetch.throttle("quota.example.org", 20)
+        fetch.download("src", self.URL, "a.csv")
+        with mock.patch.object(fetch.urllib.request, "urlopen", side_effect=urllib.error.URLError("no")):
+            self.assertFalse(fetch.url_exists(self.URL))
+        self.assertEqual(self.clock.sleeps, [20.0, 20.0])  # before HEAD, and before the ranged GET
+
+
 if __name__ == "__main__":
     unittest.main()

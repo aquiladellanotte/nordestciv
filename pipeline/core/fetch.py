@@ -7,6 +7,10 @@ an exact file.
 
 Downloads are retried (RETRIES attempts, exponential backoff) on network errors,
 timeouts and HTTP 5xx; a failed attempt never leaves a partial file behind.
+Hosts with a request quota (ISTAT's SDMX service bans an IP for days above 5
+requests a minute) are declared with throttle(host, seconds): every request to
+such a host, retries included, then waits until `seconds` have passed since the
+previous request to it ended. The registry lives in this process only.
 download_prefix() is the same for big sorted text files of which only one block
 of lines is needed; discard() forgets a cached file that turned out to be bad.
 
@@ -23,6 +27,7 @@ import itertools
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +40,8 @@ USER_AGENT = "nordestciv/0.1 (open data pipeline)"
 OFFLINE = False  # set by the CLI's --offline flag
 RETRIES = 3  # total attempts per download
 BACKOFF = 2.0  # seconds before the 2nd attempt; doubles each time
+MIN_INTERVAL: dict[str, float] = {}  # host -> minimum seconds between requests (see throttle())
+_LAST_REQUEST: dict[str, float] = {}  # host -> time.monotonic() when the last request to it ended
 
 
 class OfflineError(RuntimeError):
@@ -49,6 +56,36 @@ def _request(url: str, method: str = "GET", headers: dict | None = None) -> urll
     return urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
 
 
+def throttle(host: str, seconds: float) -> None:
+    """Declare that requests to `host` must be at least `seconds` apart (the largest declared value wins)."""
+    host = host.lower()
+    MIN_INTERVAL[host] = max(MIN_INTERVAL.get(host, 0.0), float(seconds))
+
+
+def _host(url: str) -> str:
+    return (urllib.parse.urlsplit(url).hostname or "").lower()
+
+
+def _wait_turn(url: str) -> None:
+    """Sleep until `url`'s host may be asked again (a no-op for hosts without a declared interval)."""
+    host = _host(url)
+    gap = MIN_INTERVAL.get(host)
+    last = _LAST_REQUEST.get(host)
+    if not gap or last is None:
+        return
+    wait = gap - (time.monotonic() - last)
+    if wait > 0:
+        print(f"      waiting {wait:.0f}s before the next request to {host}")
+        time.sleep(wait)
+
+
+def _done(url: str) -> None:
+    """Record that a request to a throttled host has just ended (successfully or not)."""
+    host = _host(url)
+    if host in MIN_INTERVAL:
+        _LAST_REQUEST[host] = time.monotonic()
+
+
 def _retryable(exc: BaseException) -> bool:
     """True for transient failures: HTTP 5xx, connection problems and timeouts (not 4xx)."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -61,6 +98,7 @@ def url_exists(url: str, timeout: int = 30) -> bool:
     if OFFLINE:
         raise OfflineError(f"--offline: cannot check {url}")
     for method, headers in (("HEAD", None), ("GET", {"Range": "bytes=0-0"})):
+        _wait_turn(url)
         try:
             with urllib.request.urlopen(_request(url, method, headers), timeout=timeout) as r:
                 if r.status in (200, 206):
@@ -69,6 +107,8 @@ def url_exists(url: str, timeout: int = 30) -> bool:
             exc.close()
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             pass
+        finally:
+            _done(url)
     return False
 
 
@@ -109,9 +149,10 @@ def _download_with(
     source_id: str, url: str, rel_path: str, attempt: Callable[[Path], tuple[str, int]], *,
     force: bool, note: str = "", extra: dict | None = None,
 ) -> Path:
-    """Shared body of download() and download_prefix(): cache check, --offline, retries, atomic
-    replace and the manifest entry. `attempt(tmp)` writes one try into `tmp` and returns
-    (sha256 hex, size); `extra` (a dict, may be filled in by `attempt`) is merged into the entry."""
+    """Shared body of download() and download_prefix(): cache check, --offline, retries, the
+    per-host minimum interval (throttle()), atomic replace and the manifest entry. `attempt(tmp)`
+    writes one try into `tmp` and returns (sha256 hex, size); `extra` (a dict, may be filled in by
+    `attempt`) is merged into the entry."""
     dest = RAW / source_id / rel_path
     if dest.exists() and not force:
         return dest
@@ -121,10 +162,12 @@ def _download_with(
     tmp = dest.with_name(dest.name + ".part")
     print(f"    ↓ {url}{note}")
     for n in range(1, RETRIES + 1):
+        _wait_turn(url)
         try:
             sha, size = attempt(tmp)
             break
         except BaseException as exc:
+            _done(url)
             tmp.unlink(missing_ok=True)
             if n == RETRIES or not _retryable(exc):
                 raise
@@ -133,6 +176,7 @@ def _download_with(
             wait = BACKOFF * 2 ** (n - 1)
             print(f"      attempt {n} failed ({exc}); retrying in {wait:g}s")
             time.sleep(wait)
+    _done(url)
     tmp.replace(dest)
 
     manifest = read_manifest(source_id)
