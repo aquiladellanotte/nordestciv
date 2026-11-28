@@ -1,4 +1,5 @@
 // Prosperity & Housing advisor: income vs home values, poverty, rents and unemployment.
+import { POP } from "../../../scale.js";
 import { esc, fin, colorScale, RAMPS } from "../core/util.js";
 import { money, dollars, pct, int, count3, fmtShort } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
@@ -7,7 +8,7 @@ import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, lensButton, sourcesHtml, topBy, frameBtn } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 
-const METRO_MIN = 250000;
+const METRO_MIN = Math.round(250000 / POP.k); // US metro floor, scaled to this map (nation.json pop_scale)
 const BIG_METRO = 500000;
 
 export function mount(ctx) {

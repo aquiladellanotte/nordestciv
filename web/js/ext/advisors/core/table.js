@@ -11,6 +11,7 @@
 //   search: placeholder text (adds a name filter), searchText(row) = row.name, rank (show the position)
 //   onHover(row|null), onClick(row), caption (aria label), empty (text when no rows)
 import { esc, fin, rafThrottle, onWidth } from "./util.js";
+import { int } from "./fmt.js";
 
 export function createTable(host, opts) {
   const rowH = opts.rowH || 28;
@@ -68,7 +69,7 @@ export function createTable(host, opts) {
         return dir * (va - vb);
       });
     }
-    if (cnt) cnt.textContent = `${view.length.toLocaleString("en-US")} of ${all.length.toLocaleString("en-US")}`;
+    if (cnt) cnt.textContent = `${int(view.length)} of ${int(all.length)}`;
     const maxH = opts.maxHeight || 340;
     const h = Math.min(maxH, Math.max(rowH * 2, view.length * rowH + 2));
     body.style.height = `${h}px`;

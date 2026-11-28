@@ -25,6 +25,12 @@ export const ADVISORS = [
   { id: "culture", name: "Culture", role: "Keeper of Wonders", color: "#c25b9a", dark: "#2e0c22", blurb: "Wonders of the land, faith and wellbeing, and the disasters places endure.", load: () => import("./views/culture.js") },
   { id: "explorer", name: "Explorer", role: "Cartographer", color: "#9a7bc9", dark: "#1e1236", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
 ];
+// The data files each advisor is built on. An advisor whose files have all loaded as missing (null) is left out of
+// the council and the tab strip until they exist (Phases 3-4); Prosperity also needs an income figure somewhere.
+const NEEDS = {
+  energy: ["resources"], military: ["military"], commerce: ["trade", "infrastructure"], culture: ["wonders", "disasters", "counties"],
+};
+const READY = { prosperity: (d) => (d.cities || []).some((c) => c.median_income != null || c.home_value != null) };
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
 const COUNCIL = (() => {
@@ -66,6 +72,17 @@ export function install(app) {
   const canvas = document.getElementById("map");
 
   const ensureData = () => (dataP ??= app.loadCounties().catch(() => null).then(() => (data = buildData(app))));
+  // Which advisors have something to show (NEEDS). Resolves once every file they need has loaded or is known missing.
+  // Requested the first time the advisors open, not at start-up.
+  let filesP = null;
+  const files = () => (filesP ??= Promise.all([...new Set(Object.values(NEEDS).flat())]
+    .filter((n) => app.data[n] === undefined)
+    .map((n) => app.loadData(n).catch(() => null))));
+  const available = (adv) => {
+    const id = adv?.id ?? adv;
+    if (!NEEDS[id] && !READY[id]) return true;
+    return (NEEDS[id] || []).some((n) => app.data[n]) || !!READY[id]?.(app.data);
+  };
 
   // --- top-bar button ---------------------------------------------------------------------------------------------
   const btn = app.ui.addTopButton({
@@ -104,7 +121,7 @@ export function install(app) {
     });
     root.querySelector(".adv-tabs").addEventListener("keydown", (e) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-      const tabs = [...root.querySelectorAll(".adv-tabs [role=tab]")];
+      const tabs = [...root.querySelectorAll(".adv-tabs [role=tab]:not([hidden])")];
       let i = tabs.indexOf(document.activeElement);
       i = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
       e.preventDefault();
@@ -138,15 +155,18 @@ export function install(app) {
 
   async function show(id, params) {
     const my = ++token;
+    await files();
+    if (my !== token || app.mode !== "advisor") return;
     const root = shell();
-    const adv = id ? byId.get(id) : null;
+    root.querySelectorAll(".adv-tabs [role=tab]").forEach((b) => (b.hidden = !available(b.dataset.adv)));
+    const adv = id && available(id) ? byId.get(id) : null; // a link to a hidden advisor opens the council
     current = adv ? adv.id : "council";
     if (adv) lastId = adv.id;
     root.style.setProperty("--adv", adv?.color || "#c9a45c");
     root.querySelectorAll(".adv-tabs [role=tab]").forEach((b) => {
       const on = b.dataset.adv === current;
       b.setAttribute("aria-selected", String(on));
-      b.tabIndex = on || (!adv && b === root.querySelector(".adv-tabs [role=tab]")) ? 0 : -1;
+      b.tabIndex = on || (!adv && b === root.querySelector(".adv-tabs [role=tab]:not([hidden])")) ? 0 : -1;
     });
     root.querySelector(".adv-council-btn").setAttribute("aria-pressed", String(!adv));
     teardownView();
@@ -246,7 +266,7 @@ export function install(app) {
   function councilHtml() {
     return `<div class="adv-title council"><div class="adv-titles"><div class="adv-kind">Your council</div><h2>Advisors</h2>
       <p>Each advisor opens a dashboard on one part of the real economy. Hover anything to see it on the map; hover the map to find it in the charts; click to drill in.</p></div></div>
-      ${COUNCIL.map((g) => `<h4 class="adv-council-h">${esc(g.label)}</h4><div class="adv-council">${g.ids.map((id) => byId.get(id)).filter(Boolean).map((a) => `<button type="button" class="adv-card" data-adv="${a.id}" style="--adv:${a.color}">
+      ${COUNCIL.map((g) => ({ ...g, list: g.ids.map((id) => byId.get(id)).filter((a) => a && available(a)) })).filter((g) => g.list.length).map((g) => `<h4 class="adv-council-h">${esc(g.label)}</h4><div class="adv-council">${g.list.map((a) => `<button type="button" class="adv-card" data-adv="${a.id}" style="--adv:${a.color}">
         ${emblem(a, 48)}<span class="t"><span class="r">${esc(a.role)}</span><b>${esc(a.name)}</b><span class="d">${esc(a.blurb)}</span></span></button>`).join("")}</div>`).join("")}
       <p class="adv-note pad">All figures are public data: Census ACS and population estimates, BEA GDP, BLS QCEW, EIA and MSHA site lists, USGS land cover, DoD installation and spending files, FHWA freight flows, USACE and FAA traffic, NPS visits, NSF research spending, the U.S. Religion Census, CDC PLACES, FEMA and NOAA. Each dashboard lists its sources and caveats at the bottom.</p>`;
   }
@@ -337,5 +357,5 @@ export function install(app) {
     },
   });
 
-  app.advisors = { list: ADVISORS, open: (id, params) => switchTo(id, params), get current() { return current; }, data: () => data, ensureData };
+  app.advisors = { list: ADVISORS, open: (id, params) => switchTo(id, params), get current() { return current; }, data: () => data, ensureData, available, ready: files };
 }

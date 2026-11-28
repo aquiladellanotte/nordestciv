@@ -1,5 +1,5 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
-import { compact, dollars, esc, int, money, pct, yieldValue } from "../format.js";
+import { compact, dec, dollars, esc, int, money, pct, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
@@ -7,29 +7,38 @@ export const DISTRICT_ICON = {
   agriculture: "🌾", mining: "⛏️", construction: "🏗️", manufacturing: "🏭", wholesale: "📦", retail: "🛍️",
   transportation: "🚢", utilities: "⚡", information: "📡", finance: "🏦", real_estate: "🏘️", professional: "🔬",
   management: "🏢", admin: "🗂️", education: "🎓", health: "🏥", arts: "🎭", accommodation: "🍽️", other: "🔧",
-  public_admin: "🏛️",
+  public_admin: "🏛️", trade: "🛒",
 };
+// Industries without an i-<key> icon of their own borrow one (trade = ATECO G, wholesale + retail).
+export const industryIconId = (k) => `i-${k === "trade" ? "retail" : k === "government" ? "public_admin" : k}`;
+const sumOf = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
 
 const panelEl = () => document.getElementById("city-panel");
 
 // Yield tiles; `ranks` (optional) adds "#3 of 49" under each.
-export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
+// goldFloor: true when the gold figure leaves out suppressed members (a lower bound, shown with "≥").
+export function yieldGrid(nation, yields, ranks = null, rankOf = 0, goldFloor = false) {
   return nation.yields
     .map((y) => {
       const v = yields?.[y.key];
       const r = ranks?.[y.key];
       const label = y.key === "gold" ? "GDP" : y.label;
-      return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}: ${esc(y.description || "")}">
+      const floor = goldFloor && y.key === "gold" && v != null;
+      return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}: ${esc(y.description || "")}${floor ? ` ${esc(FLOOR_TIP)}` : ""}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
-        <div class="val" style="color:${esc(y.color)}">${yieldValue(y, v)}</div>
+        <div class="val" style="color:${esc(y.color)}">${floor ? "≥" : ""}${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
         ${r ? `<div class="rank" title="Rank among the ${rankOf} mapped states (1 = largest)">#${r} of ${rankOf}</div>` : ""}</div>`;
     })
     .join("");
 }
 
-// One "value ▲ US value" row. higherIsGood: true / false / null (neutral).
+const FLOOR_TIP = "Lower bound: Istat suppresses the value added of some member municipalities (gdp_suppressed), left out here.";
+
+// One "value ▲ US value" row. higherIsGood: true / false / null (neutral). Empty when the value is null: a figure
+// with no source in this data build is left out rather than shown as a dash.
 export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
+  if (v == null) return "";
   let cmp = "";
   if (v != null && nv != null && nv !== 0) {
     const ratio = v / nv;
@@ -51,10 +60,11 @@ export function amenities(o, n) {
 }
 
 // Workforce by industry with location quotients vs. the nation ("specialisation"). limit = max rows (0 = all).
+// Shares are of the sum of `jobs` (persons employed where they work), not of `employed` (residents, another year).
 export function industries(o, nation, limit = 0) {
   const n = nation.nation;
-  const total = o.employed || 1;
-  const nTotal = n.employed || 1;
+  const total = sumOf(o.jobs) || 1;
+  const nTotal = sumOf(n.jobs) || 1;
   let rows = Object.entries(o.jobs || {})
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1]);
@@ -66,33 +76,50 @@ export function industries(o, nation, limit = 0) {
       const share = v / total;
       const nShare = (n.jobs?.[k] || 0) / nTotal;
       const lq = nShare > 0 ? share / nShare : 1;
-      const tip = `Share of jobs is ${lq.toFixed(1)}× the national share`;
-      const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${lq.toFixed(1)}</span>`
-        : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${lq.toFixed(1)}</span>` : "";
-      return `<div class="ind"><span aria-hidden="true">${icon(`i-${k}`, DISTRICT_ICON[k] || "•")}</span>
+      const tip = `Share of jobs is ${dec(lq, 1)}× the national share`;
+      const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${dec(lq, 1)}</span>`
+        : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${dec(lq, 1)}</span>` : "";
+      return `<div class="ind"><span aria-hidden="true">${icon(industryIconId(k), DISTRICT_ICON[k] || "•")}</span>
         <span>${esc(nation.industries?.[k] || k)}${badge}</span><span class="n">${compact(v)} · ${pct(share, 0)}</span>
         <div class="bar"><i style="width:${(share / maxShare) * 100}%;background:${lq >= 1.3 ? "#9fd76a" : "#c9a45c"}"></i></div></div>`;
     })
     .join("");
 }
 
-export const gdpRow = (o) =>
+export const gdpRow = (o, floor = false) =>
   o.gdp != null
-    ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${money(o.gdp)}</b>${
-        o.population ? `<span class="cmp">${money(o.gdp / o.population)} per person</span>` : ""}</span></div>`
+    ? `<div class="stat-row"${floor ? ` title="${esc(FLOOR_TIP)}"` : ""}><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${floor ? "≥" : ""}${money(o.gdp)}</b>${
+        o.population ? `<span class="cmp">${floor ? "≥" : ""}${money(o.gdp / o.population)} per person</span>` : ""}</span></div>`
     : "";
+
+// The city's member municipalities (SPEC section 5): names from world.json counties, the central one first, and a
+// note when members outside the two regions are left out of every figure (members_outside).
+const countyNames = new WeakMap(); // world.json → Map(geoid → name)
+export function membersHtml(city, w) {
+  let names = countyNames.get(w.raw);
+  if (!names) countyNames.set(w.raw, (names = new Map((w.raw.counties || []).map((c) => [c.geoid, c.name]))));
+  const codes = Array.isArray(city.counties) ? city.counties : [];
+  const list = codes
+    .map((g) => ({ g, name: names.get(g) || g }))
+    .sort((a, b) => (a.g === city.centre ? -1 : b.g === city.centre ? 1 : a.name.localeCompare(b.name, "it")));
+  const out = Array.isArray(city.members_outside) ? city.members_outside : [];
+  const note = out.length
+    ? `<p class="muted cp-members-out" title="${esc(out.join(", "))}">${out.length === 1 ? "1 more member lies" : `${out.length} more members lie`} outside the two regions and ${out.length === 1 ? "is" : "are"} not counted in any figure.</p>`
+    : "";
+  return `<p class="cp-members">${list.map((x) => (x.g === city.centre ? `<b>${esc(x.name)}</b>` : esc(x.name))).join(", ")}</p>${note}`;
+}
 
 // " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the U.S. in the tooltip.
 // Empty when growth is missing (null means "not measured", never zero).
 export function growthSpan(o, n = null) {
   if (!Number.isFinite(o?.growth)) return "";
   const yrs = Array.isArray(o.growth_years) && o.growth_years.length === 2 ? o.growth_years : null;
-  const p = (g) => `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(1)}%`;
+  const p = (g) => `${g >= 0 ? "+" : "−"}${dec(Math.abs(g * 100), 1)}%`;
   const period = yrs ? `${yrs[0]}–${yrs[1]}` : "the last few years";
   const us = Number.isFinite(n?.growth) ? ` (U.S. ${p(n.growth)})` : "";
   const tip = `Population change ${period}, Census population estimates: ${p(o.growth)}${us}`;
   const cls = o.growth >= 0 ? "good" : "bad";
-  return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${Math.abs(o.growth * 100).toFixed(1)}%${
+  return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${dec(Math.abs(o.growth * 100), 1)}%${
     yrs ? ` <span class="since">since ${yrs[0]}</span>` : ""}</span>`;
 }
 

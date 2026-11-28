@@ -8,6 +8,7 @@
 //   cityIsDot(city, Rpx) → bool           drawn as a dot (true) or as a full tile (false)
 //   cityClass(population) → {id, ...}     size class: village, town, city, metropolis, megalopolis
 //   metroSpill(w) → Map(cell → pseudo-city)  urban neighbours of 1.5M+ metros drawn as smaller city tiles (map.js);
+//                                         with world.json "pop", every hex with enough residents instead;
 //                                         terrain.js leaves them bare like real city cells
 //   drawCityTile(ctx, city, x, y, R, {Rpx, s, lod, selected, stateColor, seed})
 //     ctx        2D context in WORLD transform (km; s css px per km applied)
@@ -45,22 +46,46 @@ import { isCapital } from "../../world.js";
 import { COVER } from "../../terrain.js";
 import { lodFor } from "./lod.js";
 import { rng } from "./sprites.js";
+import { POP } from "../../scale.js";
 
 /** Cities draw as a dot (on top of the terrain) rather than a full tile when hexes are small. */
 export const cityIsDot = (city, Rpx) =>
-  Rpx < 9 || (Rpx < 18 && city.population < 2.5e5) || (Rpx < 26 && city.population < 1e5);
+  Rpx < 9 || (Rpx < 18 && city.population * POP.k < 2.5e5) || (Rpx < 26 && city.population * POP.k < 1e5);
 
 // --- metro spill ----------------------------------------------------------------------------------------------
 const SPILL_MIN_POP = 1.5e6;
+// Per-hex residents (world.json "pop", census 2021): a hex with at least SPILL_CELL_MIN residents gets a tile of its
+// own, drawn as a place of SPILL_CELL_K × its residents (before POP.k), so the tiles follow where people live. Chosen
+// by looking at the map on 1.5 km hexes (5.85 km², so 4,000 ≈ 680 residents/km²): 332 hexes pass. From 12,000
+// residents a hex reads as a town (the cores around Padova, Mestre, Verona, Bolzano), below as a village. With 1,500
+// or 3,000, half or a quarter of the province of Padova became villages and its farmland disappeared.
+const SPILL_CELL_MIN = 4000;
+const SPILL_CELL_K = 1.5;
 const spills = new WeakMap(); // world → Map(cell → pseudo-city)
-/** Neighbour hexes of big metros drawn as smaller city tiles: 1 for 1.5M+, 2 for 5M+, the most developed urban ones. */
+/** Neighbour hexes of big metros drawn as smaller city tiles: 1 for 1.5M+, 2 for 5M+, the most developed urban ones.
+ *  With per-hex residents (world.json pop), every hex with enough residents instead (see SPILL_CELL_MIN). */
 export function metroSpill(w) {
   let out = spills.get(w);
   if (out) return out;
   out = new Map();
+  const cellPop = w.raw?.pop;
+  if (cellPop) {
+    // The owning city (for zoom visibility) is the one whose footprint holds the hex, else the tile stands alone.
+    const ownerCity = new Map();
+    for (const city of w.cityByCell.values()) for (const j of city.footprint || []) if (!ownerCity.has(j)) ownerCity.set(j, city);
+    for (let j = 0; j < cellPop.length; j++) {
+      const p = cellPop[j];
+      if (!(p >= SPILL_CELL_MIN) || w.water[j] || w.cityByCell.has(j) || w.raw.owner[j] < 0) continue;
+      const spill = { id: `spill-${j}`, name: ownerCity.get(j)?.name || "", capital: false, population: p * SPILL_CELL_K };
+      spill.of = ownerCity.get(j) || spill;
+      out.set(j, spill);
+    }
+    spills.set(w, out);
+    return out;
+  }
   const { grid } = w, dev = w.pct?.developed;
   for (const [cell, city] of w.cityByCell) {
-    if (!(city.population >= SPILL_MIN_POP)) continue;
+    if (!(city.population * POP.k >= SPILL_MIN_POP)) continue;
     const cand = [];
     for (let d = 0; d < 6; d++) {
       const j = grid.neighbour(cell, d);
@@ -68,9 +93,9 @@ export function metroSpill(w) {
       cand.push([j, dev ? dev[j] || 0 : 50]);
     }
     cand.sort((a, b) => b[1] - a[1]);
-    const n = city.population >= 5e6 ? 2 : 1;
+    const n = city.population * POP.k >= 5e6 ? 2 : 1;
     cand.slice(0, n).forEach(([j], k) => {
-      out.set(j, { id: `spill-${j}`, name: city.name, capital: false, of: city, population: (city.population >= 5e6 ? 9e5 : 5e5) / (k + 1) });
+      out.set(j, { id: `spill-${j}`, name: city.name, capital: false, of: city, population: (city.population * POP.k >= 5e6 ? 9e5 : 5e5) / POP.k / (k + 1) });
     });
   }
   spills.set(w, out);
@@ -78,7 +103,7 @@ export function metroSpill(w) {
 }
 
 /** Zoomed far out only the big cities show at all. */
-export const cityTileVisible = (city, Rpx) => !(Rpx < 9 && city.population < (Rpx < 6 ? 1e6 : 2.5e5));
+export const cityTileVisible = (city, Rpx) => !(Rpx < 9 && city.population * POP.k < (Rpx < 6 ? 1e6 : 2.5e5));
 
 // --- size classes --------------------------------------------------------------------------------------------------
 //   extent   how far (hex apothem = 1) the paved pad reaches
@@ -100,6 +125,7 @@ export const CITY_CLASSES = [
 const LOT_MIN_PX = 5.5;
 
 export function cityClass(population) {
+  population *= POP.k;
   let c = CITY_CLASSES[0];
   for (const k of CITY_CLASSES) if (population >= k.min) c = k;
   return c;
@@ -1599,7 +1625,7 @@ export function drawCityTile(ctx, city, x, y, R, opts = {}) {
 /** The marker used for a city at small zoom: a neutral cream-and-bronze disc on a dark rim (so dots never read as
  *  state-coloured confetti or as resources), ringed for big cities; a gold star for the capital. */
 export function drawCityDot(ctx, x, y, R, { Rpx, s, capital = false, population = 0 }) {
-  const big = population >= 1.5e6;
+  const big = population * POP.k >= 1.5e6;
   const r = Math.max((big ? 2.8 : 2.1) / s, R * (Rpx < 9 ? (big ? 0.34 : 0.27) : 0.19));
   ctx.beginPath();
   ctx.arc(x + 0.6 / s, y + 0.9 / s, r * 1.1, 0, Math.PI * 2);

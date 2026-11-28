@@ -14,6 +14,7 @@
 import { prepareNetwork, prepareRoutes, portTier, airportTier } from "../../render/art/improvements.js";
 import { prepareCellSet, fortKind, isAirfieldName } from "../../render/art/sites.js";
 import { metroSpill } from "../../render/art/city.js";
+import { POP } from "../../scale.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -164,7 +165,7 @@ function blockedCells(w) {
   const out = new Set(w.cityByCell.keys());
   try { for (const c of metroSpill(w).keys()) out.add(c); } catch { /* no spill art: city tiles only */ }
   for (const [cell, city] of w.cityByCell) {
-    if (!(city.population >= BANNER_POP)) continue;
+    if (!(city.population * POP.k >= BANNER_POP)) continue;
     for (const d of [4, 5]) {
       const j = w.grid.neighbour(cell, d);
       if (j >= 0) out.add(j);

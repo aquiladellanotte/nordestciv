@@ -1,4 +1,5 @@
 // Economy advisor: GDP by industry, metro GDP on the map, leaders, specialisation and growth vs output.
+import { POP } from "../../../scale.js";
 import { esc, fin, ratio, colorScale, robustDomain, RAMPS } from "../core/util.js";
 import { money, dollars, pct, int, signedPct, count3, fmtShort } from "../core/fmt.js";
 import { barList, rampLegend, sizeLegend } from "../core/charts.js";
@@ -9,7 +10,7 @@ import { rowsHighlight } from "../core/data.js";
 import { icon } from "../../../ui/icon.js";
 import { hasIcon } from "../../../icons.js";
 
-export const METRO_MIN = 250000;
+export const METRO_MIN = Math.round(250000 / POP.k); // US metro floor, scaled to this map (nation.json pop_scale)
 const short = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "");
 const indIcon = (k) => (hasIcon(`i-${k}`) ? icon(`i-${k}`, "•", { size: 14 }) : k === "government" ? icon("i-public_admin", "🏛", { size: 14 }) : "");
 
@@ -25,7 +26,7 @@ export function mount(ctx) {
   // --- headline -------------------------------------------------------------------------------------------------
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "current dollars" },
+    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "current euro" },
     { label: "Per person", value: money(ratio(n.gdp, n.population)), sub: "GDP ÷ residents" },
     { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} of GDP` : "" },
   ]));

@@ -32,6 +32,7 @@ export function openStatePanel(idx, ctx) {
     : `<p class="muted">No metro or micro areas in this state's data.</p>`;
 
   const hasEcon = st.population != null || st.yields;
+  const amen = hasEcon ? amenities(st, n).trim() : ""; // rows without a source are left out (infoPanel statRow)
   showPanel({
     kind: "state",
     stripe: css(w.stateColor[idx] || [190, 190, 190]),
@@ -39,8 +40,8 @@ export function openStatePanel(idx, ctx) {
     sub: `${esc(abbr)}${geo.fips ? ` · FIPS ${esc(geo.fips)}` : ""}`,
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
-      st.yields && { title: "Yields · rank among states", html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: "Amenities &amp; Housing", html: amenities(st, n) + gdpRow(st) },
+      st.yields && { title: "Yields · rank among states", html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${hasEcon && !amen ? gdpRow(st) : ""}` },
+      hasEcon && amen && { title: "Amenities &amp; Housing", html: amen + gdpRow(st) },
       st.jobs && { title: "Top industries · where people work", html: industries(st, nation, 8) },
       { title: "Biggest cities", html: cityRows },
       !hasEcon && { title: "Data", html: `<p class="muted">State statistics are not in this data build (states.json is missing).</p>` },

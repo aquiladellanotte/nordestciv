@@ -12,6 +12,7 @@
 //   height = 300, ariaLabel
 //   onHover(point|null), onClick(point), onBrush(Set<key>|null)
 import { esc, fin, clamp, scale, ticks, logTicks, pad, extent, sizeCanvas, onWidth } from "./util.js";
+import { int } from "./fmt.js";
 
 const M = { l: 52, r: 12, t: 10, b: 38 };
 
@@ -56,7 +57,7 @@ export function createScatter(host, opts) {
     })).sort((a, b) => b.r - a.r);
     root._count = valid.length;
     cv.setAttribute("aria-label", o.ariaLabel || `Scatter plot of ${valid.length} points: ${o.y?.label || "y"} against ${o.x?.label || "x"}`);
-    hint.textContent = o.brush === false ? "" : `${valid.length.toLocaleString("en-US")} points · drag to select`;
+    hint.textContent = o.brush === false ? "" : `${int(valid.length)} points · drag to select`;
     draw();
   }
 

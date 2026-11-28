@@ -3,13 +3,16 @@
 //
 // The first half is pure data (statDefs, buildReport): plain objects from nation.json, states.json, cities.json and
 // lenses.json, no DOM, so it is easy to check from the console (`window.__app.reports`). The second half renders.
-import { compact, dollars, esc, int, money, pct } from "../format.js";
+import { compact, dec, dollars, esc, int, money, pct } from "../format.js";
 import { hasIcon } from "../icons.js";
+import { POP } from "../scale.js";
 import { icon, glyph } from "./icon.js";
 import { DISTRICT_ICON } from "./infoPanel.js";
 
 export const METRO_MIN = 250000; // metros in growth / specialisation / per-person rankings
 export const BIG_METRO_MIN = 500000; // metros in the unemployment rankings
+// Both floors were set for US metros: scale them to this map (nation.json pop_scale, see scale.js).
+const metroMin = () => Math.round(METRO_MIN / POP.k), bigMetroMin = () => Math.round(BIG_METRO_MIN / POP.k);
 const TOP = 8;
 const GDP_ROWS = 8; // industries shown before "Show all"
 // A related map lens for some reports (shown only when lenses.json has it). These are related measures, not the
@@ -30,24 +33,29 @@ const advisorApp = () => (typeof window !== "undefined" && window.__app?.hasMode
 
 const fin = Number.isFinite;
 const ratio = (a, b) => (fin(a) && fin(b) && b > 0 ? a / b : null);
-export const signedPct = (g, d = 1) => (fin(g) ? `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%` : "–");
+// Shares of jobs are of the sum of `jobs` (persons employed where they work), not of `employed` (residents, another
+// year and another count): docs/RESE.md.
+const jobsTotal = (o) => {
+  const v = Object.values(o?.jobs || {}).filter(fin);
+  return v.length ? v.reduce((a, b) => a + b, 0) : null;
+};
+export const signedPct = (g, d = 1) => (fin(g) ? `${g >= 0 ? "+" : "−"}${dec(Math.abs(g * 100), d)}%` : "–");
 
 // Counts to three significant figures (leaderboards: 1.12M vs 1.11M rather than 1.1M twice).
 export function count3(n) {
   if (!fin(n)) return "–";
   const a = Math.abs(n);
-  const sig = (d, unit) => (n / d).toFixed(a / d >= 100 ? 0 : a / d >= 10 ? 1 : 2) + unit;
-  if (a >= 1e12) return sig(1e12, "T");
-  if (a >= 1e9) return sig(1e9, "B");
-  if (a >= 1e6) return sig(1e6, "M");
-  if (a >= 1e4) return sig(1e3, "K");
+  const sig = (d, unit) => dec(n / d, a / d >= 100 ? 0 : a / d >= 10 ? 1 : 2) + "\u00a0" + unit;
+  if (a >= 1e9) return sig(1e9, "mld");
+  if (a >= 1e6) return sig(1e6, "mln");
+  if (a >= 1e4) return sig(1e3, "mila");
   return int(n);
 }
 
-// Formats a value of a stat ("usd" → $, "rate" → %, anything else → compact count).
+// Formats a value of a stat ("usd" or "eur" → €, "rate" → %, anything else → compact count).
 export function fmtStat(def, v) {
   if (!fin(v)) return "–";
-  if (def.unit === "usd") return money(v);
+  if (def.unit === "usd" || def.unit === "eur") return money(v);
   if (def.unit === "rate") return pct(v);
   return compact(v);
 }
@@ -72,11 +80,12 @@ export function statDefs(nation) {
       description: "Residents (ACS B01003).", source: nation?.vintage || "", value: n.population ?? null,
     },
     ...yields,
-    {
+    // Unemployment has no source in this data build: no top-bar stat rather than a dash (it returns with the data).
+    n.unemployment != null && {
       key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "#e8dcc0", iconId: "unemployment", emoji: "😐",
       unit: "rate", description: "Unemployed ÷ civilian labour force (ACS B23025).", source: nation?.vintage || "", value: n.unemployment ?? null,
     },
-  ];
+  ].filter(Boolean);
 }
 
 const industryLabel = (nation, k, gdp = false) => {
@@ -163,7 +172,7 @@ export function buildReport(key, { nation, states, cities, lenses, lensVintage }
 
   if (key === "population") reportPopulation(rep, n, st, metros);
   else if (key === "unemployment") reportUnemployment(rep, n, st, metros);
-  else if (def.unit === "usd") reportGold(rep, nation, n, st, metros);
+  else if (def.unit === "usd" || def.unit === "eur") reportGold(rep, nation, n, st, metros);
   else reportJobs(rep, def, nation, n, st, metros);
   return rep;
 }
@@ -189,14 +198,14 @@ function reportPopulation(rep, n, st, metros) {
     groups.push({ title: bottom.every((x) => x.v < 0) ? `Shrinking ${what}` : `Slowest-growing ${what}`, rows: bottom.map((x) => row(x)) });
   };
   extremes(sorted(st, g), "states");
-  extremes(sorted(metros, g, METRO_MIN), `metros (${compact(METRO_MIN)}+)`);
+  extremes(sorted(metros, g, metroMin()), `metros (${compact(metroMin())}+)`);
   if (groups.length) rep.breakdown = { title: yrs ? `Population change ${yrs[0]}–${yrs[1]}` : "Population change", note: rep.scope.note, groups };
 
   rep.boards.modes = [
     { id: "abs", label: "Largest", states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population) },
     {
-      id: "rel", label: "Fastest growing", hint: `Population change${since}; metros of ${compact(METRO_MIN)}+ people.`,
-      states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: METRO_MIN }),
+      id: "rel", label: "Fastest growing", hint: `Population change${since}; metros of ${compact(metroMin())}+ people.`,
+      states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: metroMin() }),
     },
   ];
 }
@@ -212,16 +221,16 @@ function reportUnemployment(rep, n, st, metros) {
   const spread = (list) => (list.length >= 3 ? [row("Highest", list[0]), row("Median", list[Math.floor(list.length / 2)]), row("Lowest", list.at(-1))] : []);
   const groups = [];
   if (fin(n.unemployment)) groups.push({ rows: [{ label: "United States", value: n.unemployment, text: pct(n.unemployment), strong: true }] });
-  const sRows = spread(ss), mRows = spread(sorted(metros, u, BIG_METRO_MIN));
+  const sRows = spread(ss), mRows = spread(sorted(metros, u, bigMetroMin()));
   if (sRows.length) groups.push({ title: rep.scope.label, rows: sRows });
-  if (mRows.length) groups.push({ title: `Large metros (${compact(BIG_METRO_MIN)}+)`, rows: mRows });
+  if (mRows.length) groups.push({ title: `Large metros (${compact(bigMetroMin())}+)`, rows: mRows });
   if (groups.length) rep.breakdown = { title: "Spread", note: rep.scope.note, groups };
 
-  const hint = `Metros of ${compact(BIG_METRO_MIN)}+ people.`;
+  const hint = `Metros of ${compact(bigMetroMin())}+ people.`;
   const o = { fmt: pct, exact: (v) => pct(v, 2) };
   rep.boards.modes = [
-    { id: "abs", label: "Highest", hint, states: rank(st, u, o), metros: rank(metros, u, { ...o, min: BIG_METRO_MIN }) },
-    { id: "rel", label: "Lowest", hint, states: rank(st, u, { ...o, asc: true }), metros: rank(metros, u, { ...o, asc: true, min: BIG_METRO_MIN }) },
+    { id: "abs", label: "Highest", hint, states: rank(st, u, o), metros: rank(metros, u, { ...o, min: bigMetroMin() }) },
+    { id: "rel", label: "Lowest", hint, states: rank(st, u, { ...o, asc: true }), metros: rank(metros, u, { ...o, asc: true, min: bigMetroMin() }) },
   ];
 }
 
@@ -232,7 +241,7 @@ function reportGold(rep, nation, n, st, metros) {
   const popYear = fin(nation.year) ? nation.year : null;
   const years = n.gdp_year && popYear && n.gdp_year !== popYear ? `${n.gdp_year} GDP ÷ ${popYear} residents` : "GDP ÷ residents";
   if (pp != null) rep.context.push(`${money(pp)} per person (${years})`);
-  if (n.gdp_year) rep.context.push(`Year ${n.gdp_year}, current dollars`);
+  if (n.gdp_year) rep.context.push(`Year ${n.gdp_year}, current euro`);
 
   const rows = Object.entries(n.gdp_by_industry || {})
     .filter(([, v]) => fin(v))
@@ -248,18 +257,18 @@ function reportGold(rep, nation, n, st, metros) {
   rep.boards.modes = [
     { id: "abs", label: "Largest GDP", states: rank(st, gdp, { fmt: money, exact: dollars }), metros: rank(metros, gdp, { fmt: money, exact: dollars }) },
     {
-      id: "rel", label: "Per person", hint: `${years}; metros of ${compact(METRO_MIN)}+ people.`,
-      states: rank(st, perPerson, { fmt: money, exact: dollars }), metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: METRO_MIN }),
+      id: "rel", label: "Per person", hint: `${years}; metros of ${compact(metroMin())}+ people.`,
+      states: rank(st, perPerson, { fmt: money, exact: dollars }), metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: metroMin() }),
     },
   ];
 }
 
 function reportJobs(rep, def, nation, n, st, metros) {
   const key = def.key;
-  const nShare = ratio(rep.total, n.employed);
-  if (nShare != null) rep.context.push(`${pct(nShare)} of the ${compact(n.employed)} employed`);
+  const nShare = ratio(rep.total, jobsTotal(n));
+  if (nShare != null) rep.context.push(`${pct(nShare)} of the ${compact(jobsTotal(n))} jobs`);
   const per1k = ratio(rep.total, n.population);
-  if (per1k != null) rep.context.push(`${Math.round(per1k * 1000)} per 1,000 residents`);
+  if (per1k != null) rep.context.push(`${Math.round(per1k * 1000)} per 1.000 residents`);
 
   const inds = Array.isArray(def.yield?.industries) ? def.yield.industries : [];
   const gdpOf = inds.map((k) => n.gdp_by_industry?.[k]);
@@ -276,29 +285,29 @@ function reportJobs(rep, def, nation, n, st, metros) {
       const v = n.jobs?.[k];
       if (!fin(v)) return null;
       const { label, full } = industryLabel(nation, k);
-      const s = ratio(v, n.employed);
+      const s = ratio(v, jobsTotal(n));
       const g = n.gdp_by_industry?.[k];
       const sub = [s != null ? `${pct(s)} of all jobs` : "", fin(g) ? `GDP ${money(g)}` : ""].filter(Boolean).join(" · ");
       return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: compact(v), sub };
     })
     .filter(Boolean)
     .sort((a, b) => b.value - a.value);
-  if (rows.length) rep.breakdown = { title: "Workers by industry", note: "Employed residents, where they live.", groups: [{ rows }] };
+  if (rows.length) rep.breakdown = { title: "Workers by industry", note: nation.jobs_note || "Employed residents, where they live.", groups: [{ rows }] };
 
   const y = (o) => o.yields?.[key];
-  const lq = (o) => (nShare ? ratio(ratio(y(o), o.employed), nShare) : null);
+  const lq = (o) => (nShare ? ratio(ratio(y(o), jobsTotal(o)), nShare) : null);
   const shareSub = (o) => {
-    const s = ratio(y(o), o.employed);
+    const s = ratio(y(o), jobsTotal(o));
     return s != null ? `${pct(s)} of jobs` : "";
   };
-  const fmtLq = (v) => `×${v.toFixed(2)}`;
-  const exactLq = (v) => `×${v.toFixed(3)}`;
+  const fmtLq = (v) => `×${dec(v, 2)}`;
+  const exactLq = (v) => `×${dec(v, 3)}`;
   rep.boards.modes = [
     { id: "abs", label: "Most workers", states: rank(st, y), metros: rank(metros, y) },
     {
       id: "rel", label: "Specialisation",
-      hint: `Share of the area's employed in ${def.label.toLowerCase()} jobs ÷ the U.S. share (${pct(nShare)}); metros of ${compact(METRO_MIN)}+ people.`,
-      states: rank(st, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub }), metros: rank(metros, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub, min: METRO_MIN }),
+      hint: `Share of the area's employed in ${def.label.toLowerCase()} jobs ÷ the U.S. share (${pct(nShare)}); metros of ${compact(metroMin())}+ people.`,
+      states: rank(st, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub }), metros: rank(metros, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub, min: metroMin() }),
     },
   ];
 }
@@ -430,7 +439,8 @@ export function initYieldReports(opts) {
 
   // "Open advisor" buttons (ext/advisors): a full dashboard on the report's subject.
   function advisorButtons(key) {
-    const list = advisorApp() ? ADVISOR_FOR[key] || [] : [];
+    // Only advisors that have data to show (ext/advisors hides the others until their files exist).
+    const list = advisorApp() ? (ADVISOR_FOR[key] || []).filter((a) => window.__app.advisors?.available?.(a.id) ?? true) : [];
     if (!list.length) return "";
     return `<div class="yr-foot yr-adv">${list.map((a) => `<button class="btn yr-advisor" data-advisor="${esc(a.id)}"${a.industry ? ` data-industry="${esc(a.industry)}"` : ""}
       title="Open the ${esc(a.label.replace(/ \(.*\)$/, ""))} advisor: charts, tables and the map linked together">${icon("g-people", "👥", { size: 14 })}Open advisor: ${esc(a.label)}</button>`).join("")}</div>`;

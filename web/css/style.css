@@ -276,6 +276,8 @@ button.chip:hover { background: rgba(201,164,92,.2); }
 .cr-pop { color: var(--ink-dim); font-variant-numeric: tabular-nums; font-size: 12px; }
 .cr-go { color: var(--gold); }
 .cp-section p.muted { font-size: 12px; margin: 4px 0; }
+.cp-members { font-size: 12px; line-height: 1.45; margin: 2px 0 4px; color: var(--ink-dim); }
+.cp-members b { color: var(--ink); font-weight: 600; }
 .cp-foot { padding: 10px 16px 0; font-size: 11px; color: var(--ink-dim); }
 .cp-foot a { color: var(--gold); cursor: pointer; }
 

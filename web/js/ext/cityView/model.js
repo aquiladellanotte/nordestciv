@@ -1,5 +1,6 @@
 // City View data model: everything the city screen and its map layer show, derived from cities.json,
 // nation.json, lenses.json, world.json and resources.json. Pure functions over app.data / app.w (no DOM).
+import { dec } from "../../format.js";
 
 // Industry → short label, district colour (the medallion behind its icon) and icon id (icons.js i-<key>).
 export const INDUSTRY = {
@@ -23,9 +24,10 @@ export const INDUSTRY = {
   accommodation: { short: "Hospitality", color: "#6e3a5e" },
   other: { short: "Other services", color: "#4b4b4b" },
   public_admin: { short: "Government", color: "#3a5a4a" },
+  trade: { short: "Trade", color: "#8a6a1e" }, // ATECO G: wholesale + retail (docs/RESE.md)
   government: { short: "Government", color: "#3a5a4a" },
 };
-export const industryIcon = (k) => `i-${k === "government" ? "public_admin" : k}`;
+export const industryIcon = (k) => `i-${k === "government" ? "public_admin" : k === "trade" ? "retail" : k}`;
 
 // Land-use groups shown as a hex's "tile yield" (world.json pct keys → group). Cover ids give the map colour.
 export const LAND = [
@@ -38,11 +40,12 @@ export const LAND = [
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
 const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // km² of one hex
 
-/** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
+/** Industries by jobs with location quotients vs the nation. Shares are of the sum of `jobs` (persons employed where
+ *  they work), not of `employed` (residents, another year): docs/RESE.md. */
 export function jobIndustries(city, nation) {
   const n = nation.nation;
-  const total = city.employed || sum(city.jobs) || 1;
-  const nTotal = n.employed || sum(n.jobs) || 1;
+  const total = sum(city.jobs) || 1;
+  const nTotal = sum(n.jobs) || 1;
   return Object.entries(city.jobs || {})
     .filter(([, v]) => Number.isFinite(v) && v > 0)
     .map(([key, jobs]) => {
@@ -105,8 +108,8 @@ function landOf(w, cell) {
 
 /**
  * Everything the City View shows for one city.
- * Per footprint hex: estimated residents (lens "density" value × hex area: an estimate, not a count) and the
- * dominant land-use group with its share of the hex's land.
+ * Per footprint hex: residents (world.json "pop", census residents per hex; without it, the lens "density" value ×
+ * hex area, an estimate) and the dominant land-use group with its share of the hex's land.
  */
 export function buildModel(app, city) {
   const { w } = app;
@@ -141,11 +144,12 @@ export function buildModel(app, city) {
   // Per-hex tile yields.
   const density = lenses?.lenses?.find((l) => l.id === "density");
   const area = HEX_AREA(grid.R);
+  const hexPop = w.raw.pop || null;
   const tiles = footprint.map((cell) => {
     const d = density?.values?.[cell];
     return {
       cell, x: grid.cx(cell), y: grid.cy(cell),
-      residents: Number.isFinite(d) ? d * area : null,
+      residents: hexPop ? hexPop[cell] : Number.isFinite(d) ? d * area : null,
       land: landOf(w, cell),
       isCity: cell === city.cell,
     };
@@ -184,7 +188,8 @@ export function buildModel(app, city) {
   const residentsSum = tiles.reduce((a, t) => a + (t.residents || 0), 0);
 
   return {
-    city, N, nation, stateIdx, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum,
+    city, N, nation, stateIdx, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum, w,
+    residentsCounted: !!hexPop, hasResources: !!resources,
     sites, siteCells, inds, gdpInds, free, districts: [], placed: [], inCity: [],
     bbox: Number.isFinite(x0) ? { x0, y0, x1, y1 } : null,
     peers,
@@ -229,7 +234,7 @@ export function resourceValue(item, type, compact) {
   const v = item.value;
   if (!Number.isFinite(v)) return "";
   const u = type?.unit || "";
-  if (u === "MW") return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} GW` : `${Math.round(v)} MW`;
+  if (u === "MW") return v >= 1000 ? `${dec(v / 1000, v >= 10000 ? 0 : 1)} GW` : `${Math.round(v)} MW`;
   if (u === "employees") return `${compact(v)} workers`;
   if (/tons/.test(u)) return `${compact(v)} t/yr`;
   if (/km²/.test(u)) return `${compact(v)} km² play`;

@@ -1,4 +1,5 @@
 // People advisor: population, growth, density, age and immigration.
+import { POP } from "../../../scale.js";
 import { esc, fin, colorScale, robustDomain, RAMPS } from "../core/util.js";
 import { pct, int, signedPct, count3, fmtShort, fmtValue } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
@@ -7,7 +8,7 @@ import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } fr
 import { rowsHighlight } from "../core/data.js";
 import { growthLens } from "../core/lenses.js";
 
-const METRO_MIN = 250000;
+const METRO_MIN = Math.round(250000 / POP.k); // US metro floor, scaled to this map (nation.json pop_scale)
 
 export function mount(ctx) {
   const { app, data, el, link } = ctx;

@@ -1,4 +1,5 @@
 // Knowledge advisor: degrees, broadband and the Science yield.
+import { POP } from "../../../scale.js";
 import { esc, fin, ratio, colorScale, robustDomain, RAMPS } from "../core/util.js";
 import { money, pct, int, count3, fmtShort } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
@@ -8,7 +9,7 @@ import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } fr
 import { rowsHighlight } from "../core/data.js";
 import { scienceLens } from "../core/lenses.js";
 
-const METRO_MIN = 250000;
+const METRO_MIN = Math.round(250000 / POP.k); // US metro floor, scaled to this map (nation.json pop_scale)
 
 export function mount(ctx) {
   const { app, data, el, link } = ctx;

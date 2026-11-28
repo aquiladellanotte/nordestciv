@@ -7,6 +7,7 @@
 // restricted ground 58 (hatching on hexes), ports & airports 65, forts 66, wonders 67 (above city tiles, under the fog),
 // name plates 68 (forts and wonders laid out together, clear of city banners and City View district plaques), trade
 // routes 85 (above resources, under state names). Everything is drawn into the cached static map; nothing animates.
+import { POP } from "../../scale.js";
 import { drawRoads, drawRail, drawPort, drawAirport, drawTradeRoutes, hitRoute, ROAD_MIN_RPX } from "../../render/art/improvements.js";
 import { drawFort, drawRestricted, drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
 import { visibleSites, siteSize, hitSites } from "./model.js";
@@ -170,7 +171,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     const floor = o.Rpx < 40 ? 1e5 : o.Rpx < 70 ? 4e4 : 0;
     const pad = 2 * m.w.grid.R;
     for (const [cell, city] of m.w.cityByCell) {
-      if (!(city.population >= floor)) continue;
+      if (!(city.population * POP.k >= floor)) continue;
       const x = m.w.grid.cx(cell), y = m.w.grid.cy(cell);
       if (x < vp.x0 - pad || x > vp.x1 + pad || y < vp.y0 - pad || y > vp.y1 + pad) continue;
       const [sx, sy] = o.toScreen(x, y);

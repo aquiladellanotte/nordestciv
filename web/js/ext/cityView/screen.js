@@ -2,7 +2,7 @@
 // Citizens (figure rows from citizens.json), Districts (districts.json + military.json), Economy, Workforce,
 // Resources and Compare. Plain HTML strings + inline SVG charts; render(el, model, handlers) fills `el`. The
 // citizens and districts files load on demand (h.loadData) and fill their sections when they arrive.
-import { dollars, esc, int, pct } from "../../format.js";
+import { dec, dollars, esc, int, pct } from "../../format.js";
 import { compact, money, popShort, yieldValue } from "./fmt.js";
 import { icon, glyph } from "../../ui/icon.js";
 import { css } from "../../color.js";
@@ -11,6 +11,7 @@ import { sparkline, meter, bar } from "./charts.js";
 import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
+import { membersHtml } from "../../ui/infoPanel.js";
 
 const TABS = [
   ["citizens", "Citizens", "pop"],
@@ -21,7 +22,7 @@ const TABS = [
   ["compare", "Compare", "layers"],
 ];
 
-const signed = (g, d = 1) => (g == null ? "–" : `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%`);
+const signed = (g, d = 1) => (g == null ? "–" : `${g >= 0 ? "+" : "−"}${dec(Math.abs(g * 100), d)}%`);
 const rankCache = new WeakMap();
 function countOf(cities, key) {
   let m = rankCache.get(cities);
@@ -39,10 +40,13 @@ function rankBadge(rank, of, label, tip) {
 
 function lqBadge(lq) {
   if (lq == null) return "";
-  const tip = `Location quotient: this share is ${lq.toFixed(2)}× the U.S. share`;
+  const tip = `Location quotient: this share is ${dec(lq, 2)}× the U.S. share`;
   const cls = lq >= 1.25 ? "hi" : lq <= 0.75 ? "lo" : "mid";
-  return `<span class="cv-lq ${cls}" title="${esc(tip)}">×${lq.toFixed(1)}</span>`;
+  return `<span class="cv-lq ${cls}" title="${esc(tip)}">×${dec(lq, 1)}</span>`;
 }
+
+// "≥" before Gold / GDP when Istat suppressed some members' value added (cities.json gdp_suppressed): a lower bound.
+const geOf = (c) => ((c.gdp_suppressed || []).length && c.gdp != null ? "≥" : "");
 
 function medallion(id, fallback, bg, size = 18) {
   return `<span class="cv-med" style="--bg:${esc(bg)}">${icon(id, fallback, { size })}</span>`;
@@ -58,8 +62,9 @@ function header(m) {
     : `<span class="chip">${esc(s.abbr)}</span>`)).join("");
   const g = Number.isFinite(c.growth) ? c.growth : null;
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
-  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="Population change ${yrs ? `${yrs[0]}–${yrs[1]}` : ""}, Census population estimates. U.S.: ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>since ${yrs[0]}</small>` : ""}</span>`;
+  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="Population change ${yrs ? `${yrs[0]}–${yrs[1]}` : ""}, Census population estimates. U.S.: ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${dec(Math.abs(g * 100), 1)}%${yrs ? ` <small>since ${yrs[0]}</small>` : ""}</span>`;
   const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
+  const ge = geOf(c);
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
   return `
@@ -79,8 +84,8 @@ function header(m) {
     </div>
     <div class="cv-headline">
       <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} Population</span><b>${int(c.population)}</b>${growth}</div>
-      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
-        perCap != null ? `<span class="cv-sub">${money(perCap)} per person</span>` : ""}</div>
+      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${ge}${money(c.gdp)}</b>${
+        perCap != null ? `<span class="cv-sub">${ge}${money(perCap)} per person</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="Ranks among ${cities.length} metro and micro areas">
       ${rankBadge(r.population, N("population"), "Population")}
@@ -100,7 +105,8 @@ function citizens(m) {
   const series = popSeries(c);
   const ch = series.length >= 2 ? series.at(-1).value / series[0].value - 1 : null;
   // sub: the small line beside the value; by default the U.S. value, left out when there is none.
-  const row = (ic, fb, label, v, us, fmt, better, max, sub = us != null ? `US ${fmt(us)}` : "", tick = us) => `
+  // A row whose value is null (no source in this data build) is left out.
+  const row = (ic, fb, label, v, us, fmt, better, max, sub = us != null ? `US ${fmt(us)}` : "", tick = us) => v == null ? "" : `
     <div class="cv-stat">
       <div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span>
         <span class="sv"><b>${v == null ? "–" : fmt(v)}</b>${sub ? `<small>${sub}</small>` : ""}</span></div>
@@ -113,9 +119,10 @@ function citizens(m) {
     : `${pct(empShare)} of residents${usEmpShare != null ? ` · US ${pct(usEmpShare)}` : ""}`;
   const multi = m.tiles.length > 1;
   const tilesNote = multi
-    ? `On the map each metro hex shows <b>≈ residents</b> (county population density × hex area, an estimate) and its
+    ? `On the map each metro hex shows <b>≈ residents</b> (${m.residentsCounted
+        ? "census 2021 residents in the hex, from the 1 km population grid" : "county population density × hex area, an estimate"}) and its
        <b>main land use</b> (share of the hex's land)${m.residentsSum > 0
-        ? `. Together the ${m.tiles.length} hexes hold about ${compact(m.residentsSum)} people by that estimate` : ""}.`
+        ? `. Together the ${m.tiles.length} hexes hold about ${compact(m.residentsSum)} people${m.residentsCounted ? "" : " by that estimate"}` : ""}.`
     : `This metro fits inside one map hex (about ${compact(m.hexArea)} km²), shown with its city.`;
   return `
   <section class="cv-sec" id="cv-citizens" data-sec="citizens" aria-labelledby="cv-h-citizens">
@@ -126,7 +133,7 @@ function citizens(m) {
       <div class="cv-card-h"><span>Population ${series.length ? `${series[0].year}–${series.at(-1).year}` : ""}</span>${
         ch != null ? `<span class="${ch >= 0 ? "good" : "bad"}">${signed(ch)}</span>` : ""}</div>
       ${sparkline(series, { fmt: (v) => popShort(v), title: `Population of ${c.name} by year` })}
-      <p class="cv-note">Census population estimates (July 1, today's metro borders). They differ slightly from the ACS count above.</p>
+      <p class="cv-note">${esc(m.nation.vintage || "")}, on today's member municipalities.</p>
     </div>
     <div class="cv-stats">
       ${row("pop", "👥", "Employed residents", c.employed, null, int, null, c.population, empSub, usEmpShare != null ? usEmpShare * c.population : null)}
@@ -137,7 +144,7 @@ function citizens(m) {
       ${row(null, "⚖️", "Rent burden (rent ÷ income)", c.rent_burden, n.rent_burden, (x) => pct(x), "low")}
     </div>
     <div class="cv-legend-tiles">${tileLegend(m)}<p>${tilesNote}</p></div>
-    <h4 class="cv-h4">Member counties <span class="muted">(${(c.counties || []).length})</span></h4>
+    <h4 class="cv-h4">Member municipalities <span class="muted">(${(c.counties || []).length})</span></h4>
     <div class="cv-counties" data-counties><p class="muted cv-note">Loading counties…</p></div>
   </section>`;
 }
@@ -151,7 +158,8 @@ function tileLegend(m) {
 
 export function countiesTable(m, data) {
   const c = m.city;
-  if (!data || !Array.isArray(data.rows)) return `<p class="muted cv-note">County table not available.</p>`;
+  // Without counties.json (not built yet), the member list from world.json names.
+  if (!data || !Array.isArray(data.rows)) return m.w ? membersHtml(c, m.w) : `<p class="muted cv-note">County table not available.</p>`;
   const col = Object.fromEntries(data.columns.map((k, j) => [k, j]));
   const want = new Set(c.counties || []);
   const rows = data.rows.filter((r) => want.has(r[col.geoid])).sort((a, b) => (b[col.population] || 0) - (a[col.population] || 0));
@@ -190,7 +198,7 @@ function economy(m) {
     const v = c.yields?.[y.key];
     const rk = r[y.key];
     return `<div class="cv-yield" style="--yc:${esc(y.color)}" title="${esc(y.label)}: ${esc(y.description || "")}">
-      <div class="ico">${glyph(y, 20)}</div><div class="val">${yieldValue(y, v)}</div>
+      <div class="ico">${glyph(y, 20)}</div><div class="val">${y.key === "gold" && v != null ? geOf(c) : ""}${yieldValue(y, v)}</div>
       <div class="lbl">${esc(y.key === "gold" ? "GDP" : y.label)}</div>
       ${rk != null ? `<div class="rk">#${rk} <small>of ${countOf(cities, y.key)}</small></div>` : ""}</div>`;
   }).join("");
@@ -213,28 +221,30 @@ function economy(m) {
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}Economy</h3>
     <div class="cv-gdp">
-      <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
-      <div><span class="lbl">GDP per person</span><b>${money(perCap)}</b>${
+      <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${geOf(c)}${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
+      <div><span class="lbl">GDP per person</span><b>${perCap != null ? geOf(c) : ""}${money(perCap)}</b>${
         usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">US ${money(usPerCap)}</small>` : ""}</div>
       <div><span class="lbl">Share of U.S. GDP</span><b>${c.gdp != null && n.gdp ? pct(c.gdp / n.gdp, 2) : "–"}</b><small>${pct(c.population / n.population, 2)} of people</small></div>
     </div>
     <h4 class="cv-h4">Yields <span class="muted">rank among metros</span></h4>
     <div class="cv-yields">${yields}</div>
-    <h4 class="cv-h4">GDP by industry <span class="muted">tick = U.S. share</span></h4>
+    ${c.gdp_by_industry == null ? "" : `<h4 class="cv-h4">GDP by industry <span class="muted">tick = U.S. share</span></h4>
     ${gi.length ? `<div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
       ${gi.length > 8 ? `<details class="cv-more"><summary>All ${gi.length} industries</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}`
       : `<p class="muted cv-note">No industry breakdown for this metro.</p>`}
     <p class="cv-note">${esc(nat.gdp_vintage || "BEA GDP by county")}, current dollars, counted where the work is done; shares are of the metro's total GDP. ×N = the industry's share of GDP compared with its share of U.S. GDP.${
       gi.some((d) => d.estimated) ? " ≈ includes an estimate where BEA withholds a small county's figure (its sector total, split in U.S. proportions)." : ""}${
-      gi.some((d) => d.undisclosed) ? " Undisclosed = GDP that BEA withholds for confidentiality." : ""}</p>
+      gi.some((d) => d.undisclosed) ? " Undisclosed = GDP that BEA withholds for confidentiality." : ""}</p>`}
+    ${geOf(c) ? `<p class="cv-note">≥ = a lower bound: Istat suppresses the value added of ${(c.gdp_suppressed || []).length} member municipalities for confidentiality; they are left out.</p>` : ""}
   </section>`;
 }
 
 // --- workforce -----------------------------------------------------------------------------------------------------
 function workforce(m) {
+  const jobs = m.inds.reduce((a, d) => a + d.jobs, 0);
   const cards = m.inds.map((d) => {
     const spec = d.lq != null && d.lq >= 1.25;
-    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} residents work here (${pct(d.share)}; U.S. ${pct(d.natShare)})">
+    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} jobs (${pct(d.share)}; U.S. ${pct(d.natShare)})">
       ${medallion(d.icon, "•", d.color, 17)}
       <div class="cv-bld-t"><span class="cv-bld-n">${esc(d.short)}</span>
         <span class="cv-bld-v">${compact(d.jobs)} <small>${pct(d.share, 1)}</small></span></div>
@@ -244,9 +254,9 @@ function workforce(m) {
   return `
   <section class="cv-sec" id="cv-workforce" data-sec="workforce" aria-labelledby="cv-h-workforce">
     <h3 id="cv-h-workforce">${icon("y-production", "⚙️", { size: 15 })}Workforce</h3>
-    <p class="cv-lead">Where the metro's ${int(m.city.employed)} employed residents work, by industry. <span class="cv-lq hi">×N</span> compares an industry's share of jobs with its U.S. share.</p>
+    <p class="cv-lead">The metro's ${int(jobs)} jobs, by industry. <span class="cv-lq hi">×N</span> compares an industry's share of jobs with its U.S. share.</p>
     <div class="cv-blds">${cards || `<p class="muted cv-note">No industry data.</p>`}</div>
-    <p class="cv-note">${esc(m.nation.vintage)}, table C24030 (where residents work, by where they live). The map's districts come from jobs counted where the employers are (BLS QCEW): see Districts.</p>
+    <p class="cv-note">${esc(m.nation.jobs_note || m.nation.vintage || "")}</p>
   </section>`;
 }
 
@@ -267,7 +277,7 @@ function resources(m) {
   const mw = m.sites.filter((s) => s.type?.unit === "MW").reduce((a, s) => a + (s.item.value || 0), 0);
   const summary = m.sites.length
     ? `<p class="cv-lead">${m.sites.length} mapped site${m.sites.length === 1 ? "" : "s"}${
-      mw ? ` · ${mw >= 1000 ? `${(mw / 1000).toFixed(1)} GW` : `${Math.round(mw)} MW`} of mapped generating capacity` : ""}. Click one to fly there.</p>`
+      mw ? ` · ${mw >= 1000 ? `${dec(mw / 1000, 1)} GW` : `${Math.round(mw)} MW`} of mapped generating capacity` : ""}. Click one to fly there.</p>`
     : `<p class="muted cv-note">No mapped resource sites in this metro. Only large sites are mapped (each type has a size threshold).</p>`;
   return `
   <section class="cv-sec" id="cv-resources" data-sec="resources" aria-labelledby="cv-h-resources">
@@ -294,9 +304,12 @@ const COMPARE = {
   ],
 };
 
+// The columns of a metric set that have a value for the city or a peer (a field with no source drops out).
+const compareCols = (m, set) => (COMPARE[set] || []).filter(([, f]) => [m.city, ...m.peers].some((c) => f(c) != null));
+
 export function compareTable(m, set = "size") {
   const rows = [m.city, ...m.peers];
-  const cols = COMPARE[set] || COMPARE.size;
+  const cols = compareCols(m, set).length ? compareCols(m, set) : compareCols(m, "size");
   const max = cols.map(([, f]) => Math.max(...rows.map((c) => Math.abs(f(c) ?? 0))) || 1);
   return `<div class="cv-cmp" role="table" aria-label="${esc(m.city.name)} and its peers">
     <div class="cv-cmp-r cv-cmp-h" role="row"><span role="columnheader">Metro</span>${cols.map(([l]) => `<span role="columnheader">${esc(l)}</span>`).join("")}</div>
@@ -316,10 +329,10 @@ function compare(m) {
   <section class="cv-sec" id="cv-compare" data-sec="compare" aria-labelledby="cv-h-compare">
     <h3 id="cv-h-compare">${icon("layers", "⚖️", { size: 15 })}Compare</h3>
     <p class="cv-lead">The ${m.peers.length} metros closest in population. Click one to open it.</p>
-    <div class="cv-seg" role="group" aria-label="Metrics">
+    ${compareCols(m, "housing").length ? `<div class="cv-seg" role="group" aria-label="Metrics">
       <button type="button" data-set="size" aria-pressed="true">Size &amp; wealth</button>
       <button type="button" data-set="housing" aria-pressed="false">Housing &amp; jobs</button>
-    </div>
+    </div>` : ""}
     <div data-compare>${compareTable(m, "size")}</div>
   </section>`;
 }
@@ -367,8 +380,15 @@ export function goToSection(el, id) {
 export function render(el, m, h) {
   el.classList.add("cv-dock");
   el.style.setProperty("--sc", css(m.stateRGB));
-  el.innerHTML = header(m) + citizens(m) + districts(m) + economy(m) + workforce(m) + resources(m) + compare(m) + footer(m);
+  el.innerHTML = header(m) + citizens(m) + districts(m) + economy(m) + workforce(m) + (m.hasResources ? resources(m) : "") + compare(m) + footer(m);
   el.scrollTop = 0;
+  // A tab whose section is not there (resources.json not built) is left out; Districts goes when districts.json
+  // turns out to be missing (below). Both come back with their files.
+  const dropSection = (id) => {
+    el.querySelector(`[data-sec="${id}"]`)?.remove();
+    el.querySelector(`.cv-tabs [data-tab="${id}"]`)?.remove();
+  };
+  if (!m.hasResources) dropSection("resources");
 
   el.querySelector("[data-close]").onclick = () => h.onClose();
   el.querySelectorAll("[data-state]").forEach((b) => (b.onclick = () => h.onState(+b.dataset.state)));
@@ -395,10 +415,10 @@ export function render(el, m, h) {
 
   // Tabs scroll to their section; the active tab follows the scroll position.
   const nav = el.querySelector(".cv-tabs");
-  const tabs = [...el.querySelectorAll("[data-tab]")];
-  const secs = tabs.map((t) => el.querySelector(`[data-sec="${t.dataset.tab}"]`));
-  tabs.forEach((t, k) => (t.onclick = () => {
-    const top = secs[k].offsetTop - nav.offsetHeight - 4;
+  let tabs = [...el.querySelectorAll("[data-tab]")];
+  let secs = tabs.map((t) => el.querySelector(`[data-sec="${t.dataset.tab}"]`));
+  tabs.forEach((t) => (t.onclick = () => {
+    const top = el.querySelector(`[data-sec="${t.dataset.tab}"]`).offsetTop - nav.offsetHeight - 4;
     el.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }));
   const spy = () => {
@@ -422,10 +442,18 @@ export function render(el, m, h) {
   const typeSlot = el.querySelector("[data-ctype]");
   Promise.all([h.loadData?.("districts"), Promise.resolve(h.loadData?.("military")).catch(() => null)]).then(([dd, mil]) => {
     if (!dHost.isConnected) return;
+    if (!dd && !mil) {
+      dropSection("districts");
+      tabs = [...el.querySelectorAll("[data-tab]")];
+      secs = tabs.map((t) => el.querySelector(`[data-sec="${t.dataset.tab}"]`));
+      spy();
+      h.onDistricts?.([]);
+      return;
+    }
     dHost.innerHTML = districtsHtml(m, dd ?? null, mil ?? null);
     typeSlot.innerHTML = badgeHtml(m, dd ?? null);
     h.onDistricts?.(dd ? cityDistricts(dd, mil, m.city.id) : []);
-  }, () => { if (dHost.isConnected) dHost.innerHTML = districtsHtml(m, null, null); });
+  }, () => { if (dHost.isConnected) dropSection("districts"); });
 
   // Member counties arrive with counties.json (loaded once, on demand).
   const host = el.querySelector("[data-counties]");
