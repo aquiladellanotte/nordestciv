@@ -1,6 +1,12 @@
-"""Provinces ("states" in the data contract): name, region, official area, land-cover shares and a label anchor.
+"""Provinces ("states" in the data contract): the same economic profile as a city, ranks, name, region, official
+area, land-cover shares and a label anchor.
 
-The economic profile (population, yields, value added) is filled in from Phase 2 on; until then it is null.
+The economic profile sums the province's municipalities from the `_comuni` interim (all on the 2026 codes, see
+yields.py), with two published figures: `population` must equal Istat's provincial total (the build fails
+otherwise; it is kept as `population_published`), and Gold (`gdp`) is the provincial value added that Istat
+publishes, which includes the municipalities it suppresses. `gdp_comuni` is the sum of the disclosed municipal
+values and `gdp_suppressed` lists the suppressed municipalities: the gap between the two figures is theirs (and
+the source's rounding to thousands of euro). Ranks are among the nine provinces (1 = largest).
 
 The label anchor is the province's "pole of inaccessibility" on the hex map (the hex farthest from the border, by
 hex steps, or one nearly as deep that fits a bigger name), turned along the province's long axis when that helps,
@@ -12,14 +18,15 @@ from __future__ import annotations
 import json
 import math
 from collections import deque
+from pathlib import Path
 
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.region import HEX_KM
 from ..core.store import load_interim, write_web
-from .yields import YIELDS, empty_economy
+from .yields import YIELDS, economy
 
-REQUIRES = ["_world", "world.json"]
+REQUIRES = ["_world", "world.json", "_comuni", "situas"]
 PRODUCES = ["states.json"]
 
 # Suggested font height range, map km: the original's 14..110 km on 25 km hexes, scaled to this map's hexes.
@@ -121,13 +128,37 @@ def land_shares(world: dict, s: int) -> dict | None:
     return {k: round(sum(pct[k][i] for i in cells) / len(cells) / 100, 3) for k in PCT_KEYS}
 
 
+def province_economy(comuni: dict, years: dict, fips: str, published: dict, sbs_name: str) -> dict:
+    """The economic profile of province `fips`, with the published population and value added (see above)."""
+    recs = [r for r in comuni.values() if r["province"] == fips]
+    growth_years = [years["population"][0], years["population"][-1]]
+    econ = economy(recs, growth_years, years["sbs"])
+    econ.pop("pop_series")
+    pop_published = published["population"].get(fips)
+    if econ["population"] != pop_published:
+        raise ValueError(f"province {fips}: municipal population {econ['population']} != published {pop_published}")
+    if sbs_name not in published["sbs"]:
+        raise KeyError(f"province {fips} {sbs_name!r} has no published value added; the source names "
+                       f"{sorted(published['sbs'])}")
+    econ["population_published"] = pop_published  # (fork)
+    econ["gdp_comuni"] = econ["gdp"]  # (fork) the sum of the disclosed municipal value added
+    econ["gdp"] = published["sbs"][sbs_name]["value_added"]
+    econ["yields"]["gold"] = econ["gdp"]
+    return econ
+
+
 def build() -> None:
     world = load_interim("_world")
+    cm = load_interim("_comuni")
+    names = {code[-2:]: rec["name"] for code, rec in load_interim("situas")["provinces"].items()}  # UTS code → name
     meta = json.loads((WEB_DATA / "world.json").read_text())["states"]
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
     states = []
     for i, m in enumerate(meta):
+        if names.get(m["fips"][-2:]) != m["name"]:
+            raise ValueError(f"province {m['fips']}: Situas name {names.get(m['fips'][-2:])!r} != world.json {m['name']!r}")
+        econ = province_economy(cm["comuni"], cm["years"], m["fips"], cm["provinces_published"], m["name"])
         states.append(
             {
                 "fips": m["fips"],
@@ -136,11 +167,71 @@ def build() -> None:
                 "region": m["region"],
                 "region_name": m["region_name"],
                 "area_km2": m["area_km2"],
-                **empty_economy(),
-                "ranks": {y["key"]: None for y in YIELDS},
+                **econ,
+                "ranks": {},
                 "label": label_anchor(grid, owner, i, m["name"]),
                 "land": land_shares(world, i),
                 "energy": None,
             }
         )
+    for y in YIELDS:
+        key = y["key"]
+        ranked = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
+        for r, s in enumerate(ranked, 1):
+            s["ranks"][key] = r
+        for s in states:
+            s["ranks"].setdefault(key, None)
     write_web("states.json", states)
+    gaps = ", ".join(f"{s['abbr']} {s['gdp'] - (s['gdp_comuni'] or 0):+,}" for s in states)
+    print(f"    {len(states)} provinces; published − municipal value added (euro): {gaps}")
+
+
+# ---------------------------------------------------------------------------------------------- check
+
+ROUNDING_EUR = 500  # the source publishes thousands of euro: half a thousand per municipality
+
+
+def check(web_dir: Path) -> list[tuple[str, str]]:
+    """Phase 2 closing criteria on states.json (SPEC section 8): population equals Istat's provincial totals, and
+    the published provincial value added equals the sum of the municipalities within the source's rounding, or,
+    where Istat suppressed some, exceeds it (the gap is theirs; they stay null). Reads world.json for names."""
+    web_dir = Path(web_dir)
+    sp, wp, np_ = web_dir / "states.json", web_dir / "world.json", web_dir / "nation.json"
+    if not sp.exists():
+        return [("NOTE", "states.json: missing")]
+    states = json.loads(sp.read_text())
+    out: list[tuple[str, str]] = []
+
+    def line(ok: bool, text: str) -> None:
+        out.append(("PASS" if ok else "FAIL", text))
+
+    need = ("population", "population_published", "gdp", "gdp_comuni", "gdp_suppressed")
+    lacking = [s.get("abbr") for s in states if not all(k in s for k in need)]
+    if lacking:
+        return [("FAIL", f"states.json: {lacking} lack one of {list(need)}")]
+    bad = [f"{s['abbr']} {s['population']} != {s['population_published']}" for s in states
+           if s["population"] is None or s["population"] != s["population_published"]]
+    line(not bad, "province population = Istat's published total in every province" + (f" (not: {bad})" if bad else ""))
+    if np_.exists():
+        nation = json.loads(np_.read_text()).get("nation") or {}
+        total = sum(s["population"] or 0 for s in states)
+        line(nation.get("population") == total,
+             f"nation population {nation.get('population')} = sum of the provinces {total}")
+    counties = json.loads(wp.read_text()).get("counties", []) if wp.exists() else []
+    name_of = {c.get("geoid"): c.get("name") for c in counties}
+    for s in states:
+        n = sum(1 for c in counties if str(c.get("geoid", "")).startswith(s["fips"])) or None
+        gap = s["gdp"] - s["gdp_comuni"] if s["gdp"] is not None and s["gdp_comuni"] is not None else None
+        fmt = (lambda v: f"{v:+,} €".replace(",", "."))
+        if gap is None:
+            line(False, f"{s['abbr']}: gold published {s['gdp']!r}, municipal sum {s['gdp_comuni']!r}")
+        elif not s["gdp_suppressed"]:
+            tol = ROUNDING_EUR * n if n else None
+            line(tol is not None and abs(gap) <= tol,
+                 f"{s['abbr']}: published gold − sum of {n} municipalities = {fmt(gap)} "
+                 f"(within the source's rounding, ±{tol or 0:,} €)".replace(",", "."))
+        else:
+            who = ", ".join(f"{c} {name_of.get(c, '?')}" for c in s["gdp_suppressed"])
+            line(gap > 0, f"{s['abbr']}: published gold − sum of the disclosed municipalities = {fmt(gap)}, explained "
+                          f"by the municipalities Istat suppresses (left null): {who}")
+    return out

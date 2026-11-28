@@ -109,7 +109,7 @@ GROUPS = {
     "wetland": (90, 95), "barren": (60,), "ice": (70,),
 }
 GROUP_ID = {"scrub": 4, "grassland": 5, "pasture": 6, "cropland": 7, "wetland": 8, "barren": 10, "ice": 11}
-URBAN_CODES, URBAN_ID = (50,), 9
+URBAN_ID = 9
 WATER_CODES = (0, 80)  # 0 = no data: open sea in this product
 PCT = {
     "forest": (10,), "crop": (40,), "pasture": (30,), "grass": (100,), "shrub": (20,),

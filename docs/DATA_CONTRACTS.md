@@ -82,11 +82,12 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
     "forest": [int], "crop": [int], "pasture": [int], "grass": [int], "shrub": [int],
     "wetland": [int], "developed": [int]
   },
+  "pop":    [int],   // (fork) census 2021 residents in the hex, from the ISTAT 1 km grid; 0 off the regions' land
   "tables": {
     "water":  [{"id": 0, "name": "Terra", "rule": "..."}, {"id": 1, "name": "Mare aperto", "color": "#1b4266", "rule": "..."}, ...],
     "relief": [{"id": 0, "name": "Pianura", "rule": "..."}, ...],
     "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Bosco di latifoglie", "color": "#4f7a35", "worldcover": [10], "rule": "..."}, ...],
-    "notes":  {"water": "...", "relief": "...", "cover": "...", "rivers": "..."}
+    "notes":  {"water": "...", "relief": "...", "cover": "...", "pop": "...", "rivers": "..."}   // "pop" (fork)
   },
   "states":   [{"fips": "021", "abbr": "BZ", "name": "Bolzano/Bozen",
                 "region": "04", "region_name": "Trentino-Alto Adige/Südtirol",   // (fork)
@@ -102,6 +103,9 @@ Texts that the interface shows (`name`, `rule`, `notes`) are in Italian.
 **Water** comes from land cover, not from the administrative outlines (which include the Venice lagoon and the Veneto
 shore of Lake Garda): a hex is water when at least half of its WorldCover pixels are permanent water (class 80) or have
 no data (open sea). A water hex is a lake when its lowest DEM sample is at least 3 m high (sea and lagoon are at 0).
+**(fork)** One amendment: a hex inside the regions' outlines that this rule makes water but that holds at least 2,000
+residents (`pop` rule below) is land, with cover, elevation and relief from its own pixels like any land hex. It keeps
+inhabited strips narrower than half a hex, such as the Lido of Venice and Chioggia.
 
 **Owner** of a land hex: the province holding the majority of its 7 sample points (centre + six points 60% of the way
 to each corner), looked up in the ISTAT municipality outlines; land with fewer than 4 points inside the regions is -2.
@@ -113,9 +117,15 @@ Cover ids (fixed, with the original keys) and the ESA WorldCover classes behind 
 2 forest_evergreen · 3 forest_mixed (all three: class 10, tree cover; split by the hex's mean elevation, below 800 m,
 from 1,200 m, and in between: a drawing choice, WorldCover has one tree class) · 4 scrub (20 shrubland) · 5 grassland
 (100 moss and lichen) · 6 pasture (30 grassland: meadows and pastures) · 7 cropland (40) · 8 wetland (90, 95) · 9 urban
-(50 built-up) · 10 barren (60) · 11 ice (70). Dominant cover per cell = the largest group among its land pixels. A cell
-is **urban** if built-up is ≥ 30% of its land pixels. `pct` keys: forest 10, crop 40, pasture 30, grass 100, shrub 20,
-wetland 90 + 95, developed 50. From Phase 2 on, urban tiles follow residents per hex (SPEC section 5, rule 3).
+(50 built-up) · 10 barren (60) · 11 ice (70). A cell is **urban** (9) when its residents (`pop`) are at least 1,500
+per km² of hex area (8,769 residents on a 1.5 km hex; the density of a Eurostat urban-centre grid cell; SPEC section 5,
+rule 3), whatever its pixels. Otherwise its cover is the largest group among its land pixels, built-up excluded. Land
+outside the two regions has no residents, so it is never urban. `pct` keys: forest 10, crop 40, pasture 30, grass 100,
+shrub 20, wetland 90 + 95, developed 50 (`developed` stays the WorldCover built-up share).
+
+**Residents (fork)**: `pop` comes from the ISTAT 1 km population grid of the 2021 census (ETRS89-LAEA cells). Each
+cell is split into four quarters with a quarter of its residents each, and a quarter goes to the hex holding its
+centre. Values are kept for land hexes of the regions (`owner >= 0`), rounded to integers, and are 0 elsewhere.
 
 **Rivers**: the main streams of OpenStreetMap river relations that run for at least 40 km inside the two regions or
 along their border (within one hex). `rank` (2, 4, 6 or 7: smaller is wider) follows the length on the map: from 250,
