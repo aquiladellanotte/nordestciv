@@ -59,6 +59,68 @@ class TransverseMercator:
         return math.degrees(self.lon0 + math.atan2(math.sinh(eta1), math.cos(xi1))), math.degrees(lat)
 
 
+class Laea:
+    """Ellipsoidal Lambert azimuthal equal-area, oblique aspect (Snyder, "Map Projections: A Working Manual", 1987,
+    pp. 187-190), output in km.
+
+    Defaults are ETRS89-LAEA (EPSG:3035), the grid of the European 1 km population cells: GRS80, centre 52 N 10 E,
+    false easting 4321 km, false northing 3210 km.
+    """
+
+    def __init__(self, lat0=52.0, lon0=10.0, false_e=4321.0, false_n=3210.0, a=6378.137, inv_f=298.257222101):
+        f = 1 / inv_f
+        self.a, self.e2 = a, f * (2 - f)
+        self.e = math.sqrt(self.e2)
+        self.lon0 = math.radians(lon0)
+        self.false_e, self.false_n = false_e, false_n
+        self.qp = self._q(1.0)
+        self.rq = a * math.sqrt(self.qp / 2)
+        phi1 = math.radians(lat0)
+        beta1 = math.asin(self._q(math.sin(phi1)) / self.qp)
+        self.sin_b1, self.cos_b1 = math.sin(beta1), math.cos(beta1)
+        m1 = math.cos(phi1) / math.sqrt(1 - self.e2 * math.sin(phi1) ** 2)
+        self.d = a * m1 / (self.rq * self.cos_b1)
+
+    def _q(self, s: float) -> float:
+        """Snyder's q (eq. 3-12) for sin(latitude) = s."""
+        e, e2 = self.e, self.e2
+        return (1 - e2) * (s / (1 - e2 * s * s) - math.log((1 - e * s) / (1 + e * s)) / (2 * e))
+
+    def __call__(self, lon: float, lat: float) -> tuple[float, float]:
+        """(lon, lat) in degrees -> (easting, northing) in km."""
+        beta = math.asin(max(-1.0, min(1.0, self._q(math.sin(math.radians(lat))) / self.qp)))
+        dl = math.radians(lon) - self.lon0
+        sb, cb = math.sin(beta), math.cos(beta)
+        b = self.rq * math.sqrt(2 / (1 + self.sin_b1 * sb + self.cos_b1 * cb * math.cos(dl)))
+        x = b * self.d * cb * math.sin(dl)
+        y = b / self.d * (self.cos_b1 * sb - self.sin_b1 * cb * math.cos(dl))
+        return self.false_e + x, self.false_n + y
+
+    def inverse(self, x: float, y: float) -> tuple[float, float]:
+        """(easting, northing) in km -> (lon, lat) in degrees."""
+        x, y = x - self.false_e, y - self.false_n
+        rho = math.hypot(x / self.d, self.d * y)
+        if rho == 0:
+            beta, lon = math.asin(self.sin_b1), self.lon0
+        else:
+            ce = 2 * math.asin(rho / (2 * self.rq))
+            sc, cc = math.sin(ce), math.cos(ce)
+            beta = math.asin(cc * self.sin_b1 + self.d * y * sc * self.cos_b1 / rho)
+            lon = self.lon0 + math.atan2(x * sc, self.d * rho * self.cos_b1 * cc - self.d**2 * y * self.sin_b1 * sc)
+        # Latitude from the authalic latitude: Snyder eq. 3-16, iterated to convergence.
+        e, e2 = self.e, self.e2
+        q = self.qp * math.sin(beta)
+        phi = beta
+        for _ in range(20):
+            s = math.sin(phi)
+            w = 1 - e2 * s * s
+            step = w * w / (2 * math.cos(phi)) * (q / (1 - e2) - s / w + math.log((1 - e * s) / (1 + e * s)) / (2 * e))
+            phi += step
+            if abs(step) < 1e-14:
+                break
+        return math.degrees(lon), math.degrees(phi)
+
+
 @dataclass
 class MapProjection:
     """lon/lat -> map km (origin top-left, y down). min_x / max_y are UTM km of the mapped area's west / north edge."""

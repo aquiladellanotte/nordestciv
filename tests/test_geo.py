@@ -1,9 +1,9 @@
-"""Coordinate conversion (UTM zone 32N) and the shapefile readers."""
+"""Coordinate conversion (UTM zone 32N, ETRS89-LAEA) and the shapefile readers."""
 
 import struct
 import unittest
 
-from pipeline.core.geo import MapProjection, Shape, TransverseMercator, read_dbf, read_shp_polygons
+from pipeline.core.geo import Laea, MapProjection, Shape, TransverseMercator, read_dbf, read_shp_polygons
 
 # (lon, lat) -> EPSG:32632 easting, northing in metres, computed with PROJ 9 (GDAL 3.12).
 REFERENCE = [
@@ -43,6 +43,50 @@ class TransverseMercatorTest(unittest.TestCase):
         self.assertAlmostEqual(lon, 11.35, places=8)
         self.assertAlmostEqual(lat, 46.5, places=8)
         self.assertEqual(MapProjection(**proj.to_dict()).from_utm(610.0, 5200.0), (25.0, 35.0))
+
+
+# EPSG:3035 easting, northing in metres -> (lon, lat), computed with PROJ 9.
+LAEA_REFERENCE = [
+    ((4329000, 2383000), (10.100493253, 44.557902799)),
+    ((4592000, 2698000), (13.584693753, 47.336565968)),
+    ((4460500, 2540500), (11.797536972, 45.962222910)),
+]
+
+
+class LaeaTest(unittest.TestCase):
+    def test_inverse_matches_proj(self):
+        laea = Laea()
+        for (e, n), (lon, lat) in LAEA_REFERENCE:
+            lon2, lat2 = laea.inverse(e / 1000, n / 1000)
+            self.assertAlmostEqual(lon2, lon, delta=1e-7, msg=f"longitude of {e}, {n}")
+            self.assertAlmostEqual(lat2, lat, delta=1e-7, msg=f"latitude of {e}, {n}")
+
+    def test_forward_matches_proj(self):
+        laea = Laea()
+        for (e, n), (lon, lat) in LAEA_REFERENCE:
+            x, y = laea(lon, lat)
+            # 1e-9 degrees of rounding in the reference is about 0.1 mm
+            self.assertAlmostEqual(x * 1000, e, delta=0.001)
+            self.assertAlmostEqual(y * 1000, n, delta=0.001)
+
+    def test_round_trips(self):
+        laea = Laea()
+        for (e, n), _ in LAEA_REFERENCE:
+            x, y = laea(*laea.inverse(e / 1000, n / 1000))
+            self.assertAlmostEqual(x, e / 1000, delta=1e-6)
+            self.assertAlmostEqual(y, n / 1000, delta=1e-6)
+        for lon, lat in ((10.0, 52.0), (12.3388, 45.4341), (13.9, 44.1), (10.05, 47.95)):
+            lon2, lat2 = laea.inverse(*laea(lon, lat))
+            self.assertAlmostEqual(lon2, lon, places=9)
+            self.assertAlmostEqual(lat2, lat, places=9)
+
+    def test_projection_centre_is_the_false_origin(self):
+        x, y = Laea()(10.0, 52.0)
+        self.assertAlmostEqual(x, 4321.0, places=9)
+        self.assertAlmostEqual(y, 3210.0, places=9)
+        lon, lat = Laea().inverse(4321.0, 3210.0)
+        self.assertAlmostEqual(lon, 10.0, places=12)
+        self.assertAlmostEqual(lat, 52.0, places=12)
 
 
 def polygon_record(number: int, rings: list[list[tuple[float, float]]]) -> bytes:
