@@ -712,3 +712,35 @@ Scostamenti rispetto alla ricognizione, tutti annunciati in `STATO.md`:
   quale ha risposto. La finestra richiesta è il rettangolo 10–14° E, 44–48° N.
 - **Le maschere delle acque del DEM** (`AUXFILES/…_WBM.tif`) non servono: il lago si distingue dal mare con la quota
   minima dell'esagono.
+
+---
+
+## Aggiornamento della Fase 2 (28 novembre 2026)
+
+Sei fonti in più scaricate tramite `pipeline/core/fetch.py`; impronte e date sono in `web/data/sources.json`.
+
+| Fonte | Modulo | Cosa è stato scaricato | Rispetto alla ricognizione |
+| --- | --- | --- | --- |
+| F01b e F03, Situas | `situas` | In più: composizione e classificazione dei SLL 2021, raccordo dei codici comunali dal 31/12/2018 al 01/01/2026 | Come previsto: 57 SLL, 52 con centro in regione; 863 codici vecchi sugli 842 attuali, solo fusioni |
+| F04, popolazione | `istat_population` | 7 file comunali (2019–2025) e 7 file provinciali | Le somme comunali coincidono con i totali provinciali pubblicati, in ogni anno. Il 2026 (stima) non è stato scaricato |
+| F21, griglia a 1 km | `istat_pop_grid` | 1 file ISTAT (3,6 MB) | Stessa impronta della prova. 43.264 celle abitate nella finestra della mappa |
+| F05, valore aggiunto | `istat_sbs` | 1 zip (6 MB) | Stessa impronta. Valore aggiunto totale oscurato in 2 comuni, come previsto |
+| F06, addetti per settore | `istat_asia` | 1 risposta dell'API (79 MB), tutta Italia, 2024 | Stessa impronta della prova |
+| F07, occupati residenti | `istat_census_jobs` | 1 risposta dell'API (4,6 MB), 2021 | Stessa impronta della prova |
+
+Cose emerse:
+
+- **L'API ISTAT è stata chiamata due volte in tutto**, a 35 secondi di distanza, senza blocchi. La pipeline ora
+  impone una pausa minima di 20 secondi tra le richieste a `esploradati.istat.it`.
+- **Il raccordo dei codici** copre i codici esistenti a fine 2018. I comuni nati dopo (Novella, Borgo d'Anaunia,
+  Setteville…) sono codici attuali e si usano così come sono.
+- **F05 arrotonda alle migliaia di euro**: la somma dei comuni di una provincia differisce dal totale provinciale
+  pubblicato di qualche migliaio di euro (al massimo 5.000 €, a Padova). A Vicenza la differenza è 74.442.000 €: sono
+  Arsiero e Laghi, oscurati.
+- **F05 pubblica anche il valore aggiunto per SLL**: per i 49 SLL interamente dentro le due regioni la somma dei
+  comuni coincide con il totale pubblicato, entro l'arrotondamento, tranne Schio (che comprende i due comuni
+  oscurati). È un riscontro indipendente della composizione dei SLL e del raccordo dei codici.
+- **F07 non ha la riga di un settore** in 5 comuni piccoli: in tutti i settori presenti sommano al totale, quindi il
+  settore mancante vale zero.
+- **Griglia di popolazione**: il 99,5% dei residenti delle celle dentro i confini finisce su esagoni di terra delle
+  due regioni; il resto sta su esagoni rimasti acqua (per esempio Murano).
