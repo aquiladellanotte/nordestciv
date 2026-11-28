@@ -296,9 +296,9 @@ def build() -> None:
             # (fork) additions
             "jobs_note": JOBS_NOTE.format(**texts),
             "pop_scale": scale,
-            "pop_scale_rule": f"{CITY_ART_TOP:,} diviso la popolazione della {POP_SCALE_RANK}ª città più popolosa, "
-            "arrotondato per eccesso a due cifre significative: le prime tre città raggiungono il livello grafico "
-            "più grande.".replace(",", "."),
+            "pop_scale_rule": f"{CITY_ART_TOP:,}".replace(",", ".") + f" diviso la popolazione della "
+            f"{POP_SCALE_RANK}ª città più popolosa, arrotondato per eccesso a due cifre significative: le prime tre "
+            "città raggiungono il livello grafico più grande.",
             "years": {"population": growth_years[1], "growth": growth_years, "pop_series": years["population"],
                       "age": years["age"], "employed": years["census"], "food": years["census"],
                       "jobs": years["asia"], "production": years["asia"], "science": years["asia"],
@@ -312,6 +312,11 @@ def build() -> None:
 # ---------------------------------------------------------------------------------------------- check
 
 EXPECTED_CITIES = 52  # SLL 2021 whose central municipality is in the two regions (situas, January 2026)
+
+
+def _n(v: float) -> str:
+    """1234567 → '1.234.567' (Italian thousands separator)."""
+    return f"{v:,.0f}".replace(",", ".")
 
 
 def check(web_dir: Path) -> list[tuple[str, str]]:
@@ -345,8 +350,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     dup = sorted({x for x in cells if cells.count(x) > 1}, key=str)
     line(not dup, f"banner cells unique: {len(set(cells))} distinct of {len(cells)}" + (f" (shared: {dup[:8]})" if dup else ""))
     top = sorted(cities, key=lambda c: -(c.get("population") or 0))[:10]
-    out.append(("NOTE", "ten most populous: " + "; ".join(f"{c['name']} {c['population']:,}".replace(",", ".")
-                                                          for c in top)))
+    out.append(("NOTE", "ten most populous: " + "; ".join(f"{c['name']} {_n(c['population'])}" for c in top)))
 
     nulls = [(c["name"], k) for c in cities for k, v in (c.get("yields") or {}).items() if v is None]
     unexplained = [(n, k) for n, k in nulls
@@ -367,14 +371,15 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     else:
         got = sum(c.get("population") or 0 for c in cities) + sum(o["population"] for o in outside)
         line(got == nation.get("population"),
-             f"people conserved: cities {sum(c.get('population') or 0 for c in cities):,} + outside an SLL of the "
-             f"regions {sum(o['population'] for o in outside):,} ({sum(len(o.get('comuni', [])) for o in outside)} "
-             f"municipalities) = {got:,} vs nation {nation.get('population') or 0:,}".replace(",", "."))
+             f"people conserved: cities {_n(sum(c.get('population') or 0 for c in cities))} + municipalities of an "
+             f"SLL centred outside {_n(sum(o['population'] for o in outside))} "
+             f"({sum(len(o.get('comuni', [])) for o in outside)} municipalities) = {_n(got)}; nation "
+             f"{_n(nation.get('population') or 0)}")
     scale = nat.get("pop_scale")
     if isinstance(scale, (int, float)) and len(cities) >= POP_SCALE_RANK:
         third = sorted((c.get("population") or 0 for c in cities), reverse=True)[POP_SCALE_RANK - 1]
         line(scale == pop_scale([c.get("population") or 0 for c in cities]) and third * scale >= CITY_ART_TOP,
-             f"pop_scale {scale}: the 3rd city ({third:,}) reaches {third * scale:,.0f} ≥ {CITY_ART_TOP:,}".replace(",", "."))
+             f"pop_scale {scale}: the 3rd city ({_n(third)}) reaches {_n(third * scale)} ≥ {_n(CITY_ART_TOP)}")
     else:
         line(False, f"nation.json pop_scale must be a number, got {scale!r}")
     return out

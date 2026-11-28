@@ -35,7 +35,7 @@ LAND, OCEAN, COAST, LAKE = range(4)
 WATER_MIN_SHARE = 0.5  # share of a hex's land-cover pixels that are water before the hex is water
 LAKE_MIN_ALT_M = 3  # a water hex whose lowest elevation sample is at least this high is a lake, not sea or lagoon
 COAST_HEXES = 4  # sea within this many hexes of land is "coast" (no depth data is used)
-LAND_MIN_RESIDENTS = 2000  # a water hex inside the regions' outlines with at least this many residents is land
+LAND_MIN_RESIDENTS = 3000  # a water hex inside the regions' outlines with at least this many residents is land
 _LAND_MIN = f"{LAND_MIN_RESIDENTS:,}".replace(",", ".")
 WATER_TABLE = [
     {"id": LAND, "name": "Terra", "rule": "Meno di metà dei pixel WorldCover dell'esagono sono acqua permanente (classe 80) o mare aperto (nessun dato), "
@@ -83,32 +83,34 @@ COVER = [
     (7, "cropland", "Coltivato", "#c2b84e", [40], "I coltivi (classe 40) sono il gruppo più esteso."),
     (8, "wetland", "Zona umida", "#4f8a6e", [90, 95], "Le zone umide (classi 90 e 95) sono il gruppo più esteso."),
     (9, "urban", "Edificato", "#8a8378", [50], f"L'esagono ha almeno {URBAN_MIN_DENSITY:,} residenti per km² della sua superficie ".replace(",", ".")
-     + f"(almeno {math.ceil(URBAN_MIN_DENSITY * HEX_AREA_KM2):,} residenti), qualunque sia l'uso del suolo.".replace(",", ".")),
+     + f"(almeno {math.ceil(URBAN_MIN_DENSITY * HEX_AREA_KM2):,} residenti), qualunque sia l'uso del suolo, ".replace(",", ".")
+     + "oppure l'edificato (classe 50) è il gruppo più esteso."),
     (10, "barren", "Roccia e suolo nudo", "#bfae95", [60], "Suolo nudo e vegetazione rada (classe 60) sono il gruppo più esteso."),
     (11, "ice", "Neve e ghiaccio", "#e8eef2", [70], "Neve e ghiaccio perenni (classe 70) sono il gruppo più esteso."),
 ]
 COVER_NOTE = (
     "Da ESA WorldCover 2021 (pixel di 10 m): si contano tutti i pixel dell'esagono. Acqua (80) e pixel senza dato sono "
-    "esclusi; le quote sono percentuali della terra rimanente, arrotondate all'intero. L'edificato non viene da "
-    "WorldCover ma dai residenti: un esagono è urbano quando la griglia di popolazione del censimento 2021 vi pone "
-    f"almeno {URBAN_MIN_DENSITY:,} residenti per km², la densità con cui Eurostat riconosce una cella di centro urbano. ".replace(",", ".")
-    + "Gli altri esagoni prendono il gruppo più esteso fra gli altri usi del suolo; la quota «developed» resta la quota "
-    "di pixel edificati di WorldCover. WorldCover ha una sola classe di bosco: la distinzione tra latifoglie, misto e "
+    "esclusi; le quote sono percentuali della terra rimanente, arrotondate all'intero. Un esagono è urbano in due casi: "
+    "quando la griglia di popolazione del censimento 2021 vi pone almeno "
+    f"{URBAN_MIN_DENSITY:,} residenti per km², la densità con cui Eurostat riconosce una cella di centro urbano, ".replace(",", ".")
+    + "oppure quando l'edificato di WorldCover è il gruppo più esteso fra i suoi pixel di terra (zone industriali, "
+    "porti, centri storici stretti tra l'acqua). Gli altri esagoni prendono il gruppo più esteso; la quota «developed» "
+    "è la quota di pixel edificati di WorldCover. WorldCover ha una sola classe di bosco: la distinzione tra latifoglie, misto e "
     "conifere segue la quota media dell'esagono ed è solo una scelta di disegno, non un dato. La terra fuori dalle due "
-    "regioni è disegnata con il suo uso del suolo, sotto la nebbia, ma senza quote percentuali né residenti, quindi "
-    "senza esagoni urbani."
+    "regioni è disegnata con il suo uso del suolo, sotto la nebbia, ma senza quote percentuali né residenti: lì un "
+    "esagono è urbano solo quando l'edificato è il gruppo più esteso."
 )
 POP_NOTE = (
     "Residenti al censimento permanente della popolazione 2021, dalla griglia Istat a 1 km. Ogni cella si divide in "
     "quattro quarti con un quarto dei residenti ciascuno, e ogni quarto va all'esagono che ne contiene il centro. Si "
     "tengono solo gli esagoni di terra delle due regioni; i valori sono arrotondati all'intero."
 )
-# Groups competing for the dominant cover (urban is decided by its threshold first).
+# Groups competing for the dominant cover (a hex dense enough is urban before they compete).
 GROUPS = {
     "forest": (10,), "scrub": (20,), "grassland": (100,), "pasture": (30,), "cropland": (40,),
-    "wetland": (90, 95), "barren": (60,), "ice": (70,),
+    "wetland": (90, 95), "barren": (60,), "ice": (70,), "urban": (50,),
 }
-GROUP_ID = {"scrub": 4, "grassland": 5, "pasture": 6, "cropland": 7, "wetland": 8, "barren": 10, "ice": 11}
+GROUP_ID = {"scrub": 4, "grassland": 5, "pasture": 6, "cropland": 7, "wetland": 8, "urban": 9, "barren": 10, "ice": 11}
 URBAN_ID = 9
 WATER_CODES = (0, 80)  # 0 = no data: open sea in this product
 PCT = {
@@ -161,8 +163,8 @@ def is_urban(residents: int) -> bool:
 
 def dominant_cover(counts: dict, land: int, mean_elev: float, residents: int = 0) -> int:
     """Cover id for a hex from its WorldCover class counts (land = pixels that are not water or no-data) and its
-    residents: urban by density first, else the largest group of the other classes (built-up pixels compete with
-    nothing). Only land hexes have residents, so a hex with residents is land even if WorldCover shows no land."""
+    residents: urban by density first, else the largest group, built-up (urban) among them. Only land hexes have
+    residents, so a hex with residents is land even if WorldCover shows no land."""
     if is_urban(residents):
         return URBAN_ID
     if not land:
@@ -173,7 +175,7 @@ def dominant_cover(counts: dict, land: int, mean_elev: float, residents: int = 0
         if n > best_n:
             best, best_n = g, n
     if best is None:
-        return 0  # only built-up land below the urban threshold
+        return 0
     return forest_id(mean_elev) if best == "forest" else GROUP_ID[best]
 
 
@@ -614,8 +616,12 @@ def build() -> None:
             for key, codes in PCT.items():
                 pct[key][i] = round(100 * sum(cnt.get(c, 0) for c in codes) / land)
     print(f"    cover of the regions' land hexes: {dict(sorted(Counter(cover[i] for i in range(grid.size) if owner[i] >= 0).items()))}")
-    urban = Counter(provinces[owner[i]]["abbr"] for i in range(grid.size) if owner[i] >= 0 and cover[i] == URBAN_ID)
-    print(f"    {sum(urban.values())} urban hexes (at least {URBAN_MIN_DENSITY:,} residents per km²): {dict(sorted(urban.items()))}; "
+    dense = Counter(provinces[owner[i]]["abbr"] for i in range(grid.size) if owner[i] >= 0 and is_urban(pop[i]))
+    built = Counter(provinces[owner[i]]["abbr"] for i in range(grid.size)
+                    if owner[i] >= 0 and cover[i] == URBAN_ID and not is_urban(pop[i]))
+    print(f"    urban hexes of the regions: {sum(dense.values())} with at least {URBAN_MIN_DENSITY:,} residents per km² "
+          f"{dict(sorted(dense.items()))}, {sum(built.values())} more where built-up is the largest group {dict(sorted(built.items()))}; "
+          f"{sum(1 for i in range(grid.size) if owner[i] == FOREIGN and cover[i] == URBAN_ID)} urban hexes outside the regions; "
           f"{sum(1 for i in range(grid.size) if owner[i] >= 0 and cover[i] == 0)} land hexes of the regions without a cover")
     print("    hexes made land by their residents (cell, municipality, residents, cover, elevation, developed %): "
           + str([(i, comuni[county[i]]["name"], pop[i], cover[i], elev[i], pct["developed"][i]) for i in flipped]))

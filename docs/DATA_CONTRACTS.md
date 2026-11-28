@@ -41,7 +41,8 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
   area's west and north edge, and the margin), `owner`, `county`, `county_samples` (7 municipality indices per land
   cell of the regions, `[]` for other cells; sample 0 = centre), `states` (province codes, same order as world.json
   states), `counties` (municipality codes), `water`, `cover`, `pct` (same as world.json), and **(fork)** `admin` (the
-  province index of every cell inside the regions' outlines, land or water: the lagoon belongs to Venezia) and `elev`.
+  province index of every cell inside the regions' outlines, land or water: the lagoon belongs to Venezia), `elev` and
+  `pop` (census 2021 residents per cell, same as world.json).
   Builders that need to know whether a cell is land of the regions must use `owner[cell] >= 0`.
 * **Territory settings (fork)** live in `pipeline/core/region.py`: `HEX_KM` (hex radius, 1.5), `MARGIN_KM`, the ISTAT
   region codes, the boundary year and the whole-degree window for raster tiles. Nothing else hard-codes them.
@@ -103,7 +104,7 @@ Texts that the interface shows (`name`, `rule`, `notes`) are in Italian.
 **Water** comes from land cover, not from the administrative outlines (which include the Venice lagoon and the Veneto
 shore of Lake Garda): a hex is water when at least half of its WorldCover pixels are permanent water (class 80) or have
 no data (open sea). A water hex is a lake when its lowest DEM sample is at least 3 m high (sea and lagoon are at 0).
-**(fork)** One amendment: a hex inside the regions' outlines that this rule makes water but that holds at least 2,000
+**(fork)** One amendment: a hex inside the regions' outlines that this rule makes water but that holds at least 3,000
 residents (`pop` rule below) is land, with cover, elevation and relief from its own pixels like any land hex. It keeps
 inhabited strips narrower than half a hex, such as the Lido of Venice and Chioggia.
 
@@ -119,8 +120,9 @@ from 1,200 m, and in between: a drawing choice, WorldCover has one tree class) �
 (100 moss and lichen) · 6 pasture (30 grassland: meadows and pastures) · 7 cropland (40) · 8 wetland (90, 95) · 9 urban
 (50 built-up) · 10 barren (60) · 11 ice (70). A cell is **urban** (9) when its residents (`pop`) are at least 1,500
 per km² of hex area (8,769 residents on a 1.5 km hex; the density of a Eurostat urban-centre grid cell; SPEC section 5,
-rule 3), whatever its pixels. Otherwise its cover is the largest group among its land pixels, built-up excluded. Land
-outside the two regions has no residents, so it is never urban. `pct` keys: forest 10, crop 40, pasture 30, grass 100,
+rule 3), whatever its pixels, **or** when built-up is the largest group among its land pixels. Otherwise its cover is
+that largest group (ties go to the natural cover). The rule is the same for every land cell: outside the two regions
+there are no residents, so only the built-up half can apply there. `pct` keys: forest 10, crop 40, pasture 30, grass 100,
 shrub 20, wetland 90 + 95, developed 50 (`developed` stays the WorldCover built-up share).
 
 **Residents (fork)**: `pop` comes from the ISTAT 1 km population grid of the 2021 census (ETRS89-LAEA cells). Each

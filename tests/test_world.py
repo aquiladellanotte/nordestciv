@@ -40,9 +40,15 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(world.is_urban(least))
         self.assertFalse(world.is_urban(least - 1))
         self.assertEqual(world.dominant_cover({10: 90, 50: 10}, 100, 300, least), world.URBAN_ID, "residents, not pixels")
-        self.assertEqual(world.dominant_cover({40: 30, 50: 70}, 100, 30, least - 1), 7, "built-up pixels alone are not urban")
         self.assertEqual(world.dominant_cover({}, 0, 0, least), world.URBAN_ID, "a dense hex is urban without land pixels")
-        self.assertEqual(world.dominant_cover({50: 10}, 10, 5, 0), 0, "only built-up pixels and nobody living there")
+
+    def test_urban_where_built_up_is_the_largest_group(self):
+        # The other half of the rule, the only one that applies outside the regions (no residents there).
+        self.assertEqual(world.dominant_cover({40: 30, 50: 70}, 100, 30, 0), world.URBAN_ID, "a port or industrial zone")
+        self.assertEqual(world.dominant_cover({50: 10}, 10, 5), world.URBAN_ID, "only built-up pixels")
+        self.assertEqual(world.dominant_cover({10: 30, 30: 25, 40: 20, 50: 25}, 100, 300, 8000), 1,
+                         "built-up must be the largest group, not just large")
+        self.assertEqual(world.dominant_cover({10: 50, 50: 50}, 100, 300), 1, "a tie goes to the natural cover")
 
     def test_inhabited_water_becomes_land(self):
         L, C, K = world.LAND, world.COAST, world.LAKE

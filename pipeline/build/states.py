@@ -191,6 +191,11 @@ def build() -> None:
 ROUNDING_EUR = 500  # the source publishes thousands of euro: half a thousand per municipality
 
 
+def _eur(v: float, sign: bool = False) -> str:
+    """1234567 → '1.234.567 €' (Italian thousands separator)."""
+    return (f"{v:+,.0f}" if sign else f"{v:,.0f}").replace(",", ".") + " €"
+
+
 def check(web_dir: Path) -> list[tuple[str, str]]:
     """Phase 2 closing criteria on states.json (SPEC section 8): population equals Istat's provincial totals, and
     the published provincial value added equals the sum of the municipalities within the source's rounding, or,
@@ -222,16 +227,15 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     for s in states:
         n = sum(1 for c in counties if str(c.get("geoid", "")).startswith(s["fips"])) or None
         gap = s["gdp"] - s["gdp_comuni"] if s["gdp"] is not None and s["gdp_comuni"] is not None else None
-        fmt = (lambda v: f"{v:+,} €".replace(",", "."))
         if gap is None:
             line(False, f"{s['abbr']}: gold published {s['gdp']!r}, municipal sum {s['gdp_comuni']!r}")
         elif not s["gdp_suppressed"]:
             tol = ROUNDING_EUR * n if n else None
             line(tol is not None and abs(gap) <= tol,
-                 f"{s['abbr']}: published gold − sum of {n} municipalities = {fmt(gap)} "
-                 f"(within the source's rounding, ±{tol or 0:,} €)".replace(",", "."))
+                 f"{s['abbr']}: published gold − sum of {n} municipalities = {_eur(gap, True)} "
+                 f"(within the source's rounding, ±{_eur(tol or 0)})")
         else:
             who = ", ".join(f"{c} {name_of.get(c, '?')}" for c in s["gdp_suppressed"])
-            line(gap > 0, f"{s['abbr']}: published gold − sum of the disclosed municipalities = {fmt(gap)}, explained "
+            line(gap > 0, f"{s['abbr']}: published gold − sum of the disclosed municipalities = {_eur(gap, True)}, explained "
                           f"by the municipalities Istat suppresses (left null): {who}")
     return out

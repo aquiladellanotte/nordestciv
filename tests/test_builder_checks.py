@@ -78,7 +78,13 @@ class BuilderChecksTest(unittest.TestCase):
 
     def test_real_builder_checks_do_not_fail_on_a_dataset_without_their_files(self):
         # A builder's check() must report its missing output as a NOTE, never a FAIL or WARN (see check.py).
-        rep = self.run_with(None)
+        # The synthetic dataset holds cities.json, states.json and nation.json (the core checks need them), so the
+        # files of every builder that defines a check are removed first.
+        from pipeline.build import BUILDERS
+
+        web, interim = dataset()
+        owned = {out for name, _ in check.builder_checks() if name in BUILDERS for out in BUILDERS[name].PRODUCES}
+        rep = self.run_with(None, {k: (None if k in owned else v) for k, v in web.items()}, interim)
         names = {n for n, _ in check.builder_checks()}
         bad = [(lv, m) for lv, m in rep.lines if lv in ("FAIL", "WARN") and m.split(":")[0] in names]
         self.assertEqual(bad, [])

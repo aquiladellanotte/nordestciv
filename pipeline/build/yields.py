@@ -7,7 +7,7 @@ was computed. Agreed with Filippo (a derogation to SPEC section 6, see docs/RESE
   where they live;
 * Production, Science and Culture = persons employed in the local units of firms (Istat ASIA local units), counted
   where they work: Production = sections B + C + F, Science = M + J, Culture = R;
-* Gold = value added at factor cost of the firms in industry and services (Istat, economic results of firms at
+* Gold = value added of the firms in industry and services (Istat, economic results of firms at
   territorial level), in euro. It is not GDP: agriculture, finance and the public sector are missing.
 
 `jobs` (persons employed by industry) keeps the original's industry keys wherever an ATECO section matches a NAICS
@@ -58,8 +58,8 @@ YIELDS = [
         "color": "#7fbf3f",
         "unit": "workers",
         "industries": ["agriculture"],
-        "description": "Occupati in agricoltura, silvicoltura e pesca (sezione ATECO A), contati nel comune dove "
-        "vivono (Istat, censimento permanente della popolazione, {census}).",
+        "description": "Occupati di 15 anni e più in agricoltura, silvicoltura e pesca (sezione ATECO A), contati "
+        "nel comune dove vivono (Istat, censimento permanente della popolazione, {census}).",
     },
     {
         "key": "production",
@@ -81,11 +81,12 @@ YIELDS = [
         "color": "#f2c94c",
         "unit": "eur",
         "industries": [],
-        "description": "Valore aggiunto al costo dei fattori delle imprese di industria e servizi, in euro correnti, "
-        "contato nel comune delle unità locali (Istat, risultati economici delle imprese a livello territoriale, "
-        "{sbs}). Non è il PIL: mancano agricoltura, finanza e assicurazioni, pubblica amministrazione. Per città e "
-        "Nord-Est è la somma dei comuni; i comuni oscurati da Istat per riservatezza non sono ricostruiti. Per le "
-        "province e il Nord-Est si usa il totale provinciale pubblicato.",
+        "description": "Valore aggiunto delle imprese di industria e servizi, in euro, nel comune delle unità "
+        "locali (Istat, risultati economici delle imprese a livello territoriale, {sbs}; Istat pubblica migliaia di "
+        "euro). Non è il PIL: mancano agricoltura, finanza e assicurazioni, pubblica amministrazione, famiglie e "
+        "organismi extraterritoriali. Per una città è la somma dei suoi comuni dentro le due regioni: i comuni che "
+        "Istat oscura per riservatezza statistica restano fuori e non sono ricostruiti. Per le province e per il "
+        "Nord-Est è il totale provinciale pubblicato da Istat, che li comprende.",
     },
     {
         "key": "science",
