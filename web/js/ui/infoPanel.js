@@ -22,11 +22,13 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0, goldFloor = 
     .map((y) => {
       const v = yields?.[y.key];
       const r = ranks?.[y.key];
-      const label = y.key === "gold" ? "GDP" : y.label;
+      // Euro tiles show the currency in the label, so "14,4 mld" fits a fifth of the panel.
+      const eur = y.unit === "eur";
+      const label = y.key === "gold" ? (eur ? "GDP · €" : "GDP") : y.label;
       const floor = goldFloor && y.key === "gold" && v != null;
       return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}: ${esc(y.description || "")}${floor ? ` ${esc(FLOOR_TIP)}` : ""}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
-        <div class="val" style="color:${esc(y.color)}">${floor ? "≥" : ""}${yieldValue(y, v)}</div>
+        <div class="val" style="color:${esc(y.color)}">${floor ? "≥" : ""}${eur ? compact(v) : yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
         ${r ? `<div class="rank" title="Rank among the ${rankOf} mapped states (1 = largest)">#${r} of ${rankOf}</div>` : ""}</div>`;
     })

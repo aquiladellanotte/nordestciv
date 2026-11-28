@@ -74,7 +74,7 @@ function header(m) {
     <button class="icon-btn cv-close" data-close aria-label="Close the City View (Esc)" title="Back to the map (Esc)">${icon("close", "✕", { size: 13 })}</button>
     <div class="cv-kind">City View · ${c.metro === false ? "Micropolitan area" : "Metropolitan area"}</div>
     <div class="cv-title">
-      <div class="cv-crest" aria-hidden="true"><span>${esc(popShort(c.population))}</span></div>
+      <div class="cv-crest" aria-hidden="true"><span>${esc(popShort(c.population)).replace("\u00a0", "<small>")}</small></span></div>
       <div class="cv-tt">
         <h2 class="cv-name" tabindex="-1">${isCapital(c) ? `<span class="cv-cap" title="National capital">★</span> ` : ""}${esc(c.name)}</h2>
         <div class="cv-full">${esc(c.full || "")}</div>
@@ -339,8 +339,7 @@ function compare(m) {
 
 function footer(m) {
   const nat = m.nation;
-  return `<div class="cv-foot">Sources: ${esc(nat.vintage)}${nat.gdp_vintage ? `; GDP: ${esc(nat.gdp_vintage)}` : ""}; Census population
-    estimates; ACS 5-year county estimates; EIA, MSHA and USGS sites. Ranks are among all ${m.cityList.length} metro and micro areas on the map.
+  return `<div class="cv-foot">Sources: ${esc(nat.vintage)}${nat.gdp_vintage ? `; GDP: ${esc(nat.gdp_vintage)}` : ""}. Ranks are among all ${m.cityList.length} metro and micro areas on the map.
     <a href="#" data-pedia>Almanac ›</a></div>`;
 }
 

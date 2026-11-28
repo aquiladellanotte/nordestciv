@@ -858,6 +858,12 @@ saved by `download_prefix()` has a `partial` note in the manifest, and its `sha2
   `band` (`[t0, t1]` in normalised lens units 0..1, or null: cells outside are dimmed, see `applyLens`), `hoverCell`,
   `selectedCity` (a city object or null), `selectedState` (a state index, abbr, fips or `{index|abbr|fips}`, or null;
   resolved with `world.js` `stateIndex(w, ref)`), `showResources`.
+* **(fork)** Fields the browser reads beyond the original's: nation.json `pop_scale` (`scale.js` `POP.k`, set by
+  `main.js`: city art, banner and leaderboard population thresholds multiply a population by it; displayed populations
+  stay real), `years`, `jobs_note`, the gold yield's `unit: "eur"`; world.json `pop` (`render/art/city.js`
+  `metroSpill`: a hex with 4,000+ residents gets a town or village tile; City View residents per hex); cities.json
+  `centre`, `members_outside` (member list in the city panel and City View) and `gdp_suppressed` ("≥" on Gold).
+  Shares of jobs divide by the sum of `jobs`, never by `employed`. Numbers use Italian conventions (`format.js`).
 * `render/snapshot.js`: `renderToCanvas(target, cam, w, state, nation, opts) → {cam, hits}` draws a full frame off-screen
   (share images, OG cards) without touching the on-screen cache. `target` is a canvas, OffscreenCanvas or 2D context;
   `opts`: `banners = true`, `overlay = true`, `dpr = 1`, `fit = "contain"|"cover"|"same"`, or an explicit `scale`, `x`, `y`.
