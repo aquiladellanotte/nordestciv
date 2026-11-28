@@ -6,7 +6,7 @@ import unittest
 from collections import Counter
 
 from pipeline.build import world
-from pipeline.core.geo import MapProjection
+from pipeline.core.geo import Laea, MapProjection
 from pipeline.core.hexgrid import HexGrid
 from pipeline.core.paths import WEB_DATA
 
@@ -30,11 +30,27 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(world.dominant_cover({10: 60, 40: 40}, 100, 300), 1)
         self.assertEqual(world.dominant_cover({10: 60, 40: 40}, 100, world.FOREST_MIXED_FROM_M), 3)
         self.assertEqual(world.dominant_cover({10: 60, 40: 40}, 100, world.FOREST_CONIFER_FROM_M), 2)
-        self.assertEqual(world.dominant_cover({10: 60, 50: 40}, 100, 300), world.URBAN_ID, "built-up wins from 30%")
         self.assertEqual(world.dominant_cover({10: 71, 50: 29}, 100, 300), 1)
         self.assertEqual(world.dominant_cover({70: 55, 60: 45}, 100, 3000), 11)
-        self.assertEqual(world.dominant_cover({50: 10}, 10, 5), world.URBAN_ID)
         self.assertEqual(world.dominant_cover({30: 5, 90: 3, 95: 3}, 11, 2), 8, "wetland classes are summed")
+
+    def test_urban_follows_residents(self):
+        least = math.ceil(world.URBAN_MIN_DENSITY * world.HEX_AREA_KM2)  # 8,769 residents on a 1.5 km hex
+        self.assertEqual(least, 8769)
+        self.assertTrue(world.is_urban(least))
+        self.assertFalse(world.is_urban(least - 1))
+        self.assertEqual(world.dominant_cover({10: 90, 50: 10}, 100, 300, least), world.URBAN_ID, "residents, not pixels")
+        self.assertEqual(world.dominant_cover({40: 30, 50: 70}, 100, 30, least - 1), 7, "built-up pixels alone are not urban")
+        self.assertEqual(world.dominant_cover({}, 0, 0, least), world.URBAN_ID, "a dense hex is urban without land pixels")
+        self.assertEqual(world.dominant_cover({50: 10}, 10, 5, 0), 0, "only built-up pixels and nobody living there")
+
+    def test_inhabited_water_becomes_land(self):
+        L, C, K = world.LAND, world.COAST, world.LAKE
+        water = [L, C, C, K, C, L]
+        admin = [0, 0, -1, 2, 1, 0]
+        n = world.LAND_MIN_RESIDENTS
+        residents = [n * 5, n, n * 9, n + 1, n - 1, 0]
+        self.assertEqual(world.inhabited_water(water, admin, residents), [1, 3], "outside the outlines (2) stays water")
 
     def test_chain_lines_joins_ways_in_any_order_and_direction(self):
         a, b, c = [(0, 0), (1, 0)], [(2, 0), (1, 0)], [(2, 0), (3, 1)]
@@ -79,6 +95,42 @@ class RasterRunsTest(unittest.TestCase):
             self.assertEqual(unexplained, 0, f"seg {seg}")
             self.assertLess(near_edge, len(rows) * len(cols) // 1000, f"seg {seg}: pixels on a hex edge")
             self.assertGreater(len(set(got.values())), 100)
+
+
+class AllocateResidentsTest(unittest.TestCase):
+    """Census grid cells (ETRS89-LAEA) onto hexes: each quarter-cell goes to the hex holding its centre."""
+
+    def setUp(self):
+        self.laea = Laea()
+        self.proj = MapProjection(min_x=650.0, max_y=5130.0, margin=3.0)
+        self.grid = HexGrid.covering(40.0, 40.0, 1.5)
+
+    def corner_of(self, x, y):
+        """LAEA km of a map point."""
+        return self.laea(*self.proj.inverse(x, y))
+
+    def test_conservation(self):
+        e0, n0 = (math.floor(v) for v in self.corner_of(8.0, 30.0))
+        cells = [[e0 + de, n0 + dn, 7 + 13 * de + dn] for de in range(20) for dn in range(20)]
+        got, lost = world.allocate_residents(cells, 1, self.grid, self.proj, self.laea)
+        self.assertEqual(lost, 0)
+        self.assertAlmostEqual(sum(got), sum(p for *_, p in cells), places=6)
+        self.assertGreater(sum(1 for r in got if r), 60, "400 km² spread over many hexes")
+
+    def test_quarters_split_across_hexes(self):
+        # A cell centred on the edge between two hexes of a row: its west quarters fall in one, its east in the other.
+        x0, y0 = self.grid.center(5, 6)
+        edge = (x0 + math.sqrt(3) / 2 * 1.5, y0)
+        cx, cy = self.corner_of(*edge)
+        cell = [cx - 0.5, cy - 0.5, 100]
+        got, lost = world.allocate_residents([cell], 1, self.grid, self.proj, self.laea)
+        west, east = self.grid.index(5, 6), self.grid.index(6, 6)
+        self.assertEqual((got[west], got[east], lost), (50.0, 50.0, 0))
+
+    def test_off_grid(self):
+        e, n = self.corner_of(-20.0, -20.0)
+        got, lost = world.allocate_residents([[e, n, 40]], 1, self.grid, self.proj, self.laea)
+        self.assertEqual((sum(got), lost), (0, 40))
 
 
 class BuiltWorldTest(unittest.TestCase):

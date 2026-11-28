@@ -1,6 +1,6 @@
-"""The map itself: hex grid, land/water, relief, land cover, provinces, municipalities, rivers.
+"""The map itself: hex grid, land/water, relief, land cover, residents, provinces, municipalities, rivers.
 
-Also saves interim "_world" (grid + projection + per-cell province/municipality/water/cover)
+Also saves interim "_world" (grid + projection + per-cell province/municipality/water/cover/residents)
 so the other builders can drop their data onto the same hexes.
 
 Field names follow the original data contract: a "state" is a province, a "county" is a municipality (comune).
@@ -14,14 +14,14 @@ from collections import Counter
 from operator import mul
 from pathlib import Path
 
-from ..core.geo import MapProjection, Shape, ShapeIndex
+from ..core.geo import Laea, MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import SQRT3, HexGrid
 from ..core.paths import RAW
 from ..core.region import HEX_KM, LAT, LON, MARGIN_KM
 from ..core.store import load_interim, save_interim, write_web
 from ..core.tiff import Tiff
 
-REQUIRES = ["istat_boundaries", "situas", "copernicus_dem", "worldcover", "osm_rivers"]
+REQUIRES = ["istat_boundaries", "situas", "copernicus_dem", "worldcover", "osm_rivers", "istat_pop_grid"]
 PRODUCES = ["_world", "world.json"]
 
 HEX_AREA_KM2 = 1.5 * SQRT3 * HEX_KM * HEX_KM
@@ -35,8 +35,11 @@ LAND, OCEAN, COAST, LAKE = range(4)
 WATER_MIN_SHARE = 0.5  # share of a hex's land-cover pixels that are water before the hex is water
 LAKE_MIN_ALT_M = 3  # a water hex whose lowest elevation sample is at least this high is a lake, not sea or lagoon
 COAST_HEXES = 4  # sea within this many hexes of land is "coast" (no depth data is used)
+LAND_MIN_RESIDENTS = 2000  # a water hex inside the regions' outlines with at least this many residents is land
+_LAND_MIN = f"{LAND_MIN_RESIDENTS:,}".replace(",", ".")
 WATER_TABLE = [
-    {"id": LAND, "name": "Terra", "rule": "Meno di metà dei pixel WorldCover dell'esagono sono acqua permanente (classe 80) o mare aperto (nessun dato)."},
+    {"id": LAND, "name": "Terra", "rule": "Meno di metà dei pixel WorldCover dell'esagono sono acqua permanente (classe 80) o mare aperto (nessun dato), "
+     f"oppure l'esagono sta dentro i confini delle due regioni e ha almeno {_LAND_MIN} residenti."},
     {"id": OCEAN, "name": "Mare aperto", "color": "#1b4266", "rule": f"Mare a più di {COAST_HEXES} esagoni dalla terra."},
     {"id": COAST, "name": "Costa e laguna", "color": "#2d6d97", "rule": f"Mare o laguna entro {COAST_HEXES} esagoni dalla terra."},
     {"id": LAKE, "name": "Lago", "color": "#3a80b0", "rule": f"Esagono d'acqua la cui quota minima nel modello Copernicus è di almeno {LAKE_MIN_ALT_M} m: mare e laguna stanno a quota 0."},
@@ -44,8 +47,10 @@ WATER_TABLE = [
 WATER_NOTE = (
     "Terra e acqua vengono dall'uso del suolo ESA WorldCover (10 m), non dai confini amministrativi: i confini ISTAT "
     "comprendono la laguna di Venezia e la sponda veneta del lago di Garda. Un esagono è acqua quando almeno metà dei "
-    "suoi pixel lo sono. Non si usano dati di profondità: la distinzione tra costa e mare aperto dipende solo dalla "
-    "distanza dalla terra."
+    f"suoi pixel lo sono, a meno che stia dentro i confini delle due regioni e vi abitino almeno {_LAND_MIN} persone "
+    "secondo la griglia di popolazione del censimento 2021: così restano terra le strisce abitate più strette di mezzo "
+    "esagono, come il Lido di Venezia e Chioggia. Non si usano dati di profondità: la distinzione tra costa e mare "
+    "aperto dipende solo dalla distanza dalla terra."
 )
 
 FLAT, HILLS, MOUNTAINS, PEAKS = range(4)
@@ -65,7 +70,7 @@ RELIEF_NOTE = (
     "bordo. Gli esagoni d'acqua sono sempre pianura."
 )
 
-URBAN_MIN_PCT = 30
+URBAN_MIN_DENSITY = 1500  # residents per km2 of hex area: the density of an Eurostat "urban centre" grid cell
 FOREST_MIXED_FROM_M, FOREST_CONIFER_FROM_M = 800, 1200
 # id, key, name, colour, WorldCover codes, rule. Ids and keys are fixed by docs/DATA_CONTRACTS.md.
 COVER = [
@@ -77,16 +82,26 @@ COVER = [
     (6, "pasture", "Prati e pascoli", "#8fb04e", [30], "Prati e pascoli (classe 30) sono il gruppo più esteso."),
     (7, "cropland", "Coltivato", "#c2b84e", [40], "I coltivi (classe 40) sono il gruppo più esteso."),
     (8, "wetland", "Zona umida", "#4f8a6e", [90, 95], "Le zone umide (classi 90 e 95) sono il gruppo più esteso."),
-    (9, "urban", "Edificato", "#8a8378", [50], f"L'edificato (classe 50) copre almeno il {URBAN_MIN_PCT}% della terra dell'esagono, qualunque altra cosa ci sia."),
+    (9, "urban", "Edificato", "#8a8378", [50], f"L'esagono ha almeno {URBAN_MIN_DENSITY:,} residenti per km² della sua superficie ".replace(",", ".")
+     + f"(almeno {math.ceil(URBAN_MIN_DENSITY * HEX_AREA_KM2):,} residenti), qualunque sia l'uso del suolo.".replace(",", ".")),
     (10, "barren", "Roccia e suolo nudo", "#bfae95", [60], "Suolo nudo e vegetazione rada (classe 60) sono il gruppo più esteso."),
     (11, "ice", "Neve e ghiaccio", "#e8eef2", [70], "Neve e ghiaccio perenni (classe 70) sono il gruppo più esteso."),
 ]
 COVER_NOTE = (
     "Da ESA WorldCover 2021 (pixel di 10 m): si contano tutti i pixel dell'esagono. Acqua (80) e pixel senza dato sono "
-    "esclusi; le quote sono percentuali della terra rimanente, arrotondate all'intero, e la soglia dell'edificato si "
-    "applica alla quota arrotondata. WorldCover ha una sola classe di bosco: la distinzione tra latifoglie, misto e "
+    "esclusi; le quote sono percentuali della terra rimanente, arrotondate all'intero. L'edificato non viene da "
+    "WorldCover ma dai residenti: un esagono è urbano quando la griglia di popolazione del censimento 2021 vi pone "
+    f"almeno {URBAN_MIN_DENSITY:,} residenti per km², la densità con cui Eurostat riconosce una cella di centro urbano. ".replace(",", ".")
+    + "Gli altri esagoni prendono il gruppo più esteso fra gli altri usi del suolo; la quota «developed» resta la quota "
+    "di pixel edificati di WorldCover. WorldCover ha una sola classe di bosco: la distinzione tra latifoglie, misto e "
     "conifere segue la quota media dell'esagono ed è solo una scelta di disegno, non un dato. La terra fuori dalle due "
-    "regioni è disegnata con il suo uso del suolo, sotto la nebbia, ma senza quote percentuali."
+    "regioni è disegnata con il suo uso del suolo, sotto la nebbia, ma senza quote percentuali né residenti, quindi "
+    "senza esagoni urbani."
+)
+POP_NOTE = (
+    "Residenti al censimento permanente della popolazione 2021, dalla griglia Istat a 1 km. Ogni cella si divide in "
+    "quattro quarti con un quarto dei residenti ciascuno, e ogni quarto va all'esagono che ne contiene il centro. Si "
+    "tengono solo gli esagoni di terra delle due regioni; i valori sono arrotondati all'intero."
 )
 # Groups competing for the dominant cover (urban is decided by its threshold first).
 GROUPS = {
@@ -139,12 +154,19 @@ def forest_id(mean_elev: float) -> int:
     return 3 if mean_elev >= FOREST_MIXED_FROM_M else 1
 
 
-def dominant_cover(counts: dict, land: int, mean_elev: float) -> int:
-    """Cover id for a hex from its WorldCover class counts (land = pixels that are not water or no-data)."""
+def is_urban(residents: int) -> bool:
+    """SPEC section 5 rule 3: a hex is urban from URBAN_MIN_DENSITY residents per km2 of hex area."""
+    return residents >= URBAN_MIN_DENSITY * HEX_AREA_KM2
+
+
+def dominant_cover(counts: dict, land: int, mean_elev: float, residents: int = 0) -> int:
+    """Cover id for a hex from its WorldCover class counts (land = pixels that are not water or no-data) and its
+    residents: urban by density first, else the largest group of the other classes (built-up pixels compete with
+    nothing). Only land hexes have residents, so a hex with residents is land even if WorldCover shows no land."""
+    if is_urban(residents):
+        return URBAN_ID
     if not land:
         return 0
-    if round(100 * sum(counts.get(c, 0) for c in URBAN_CODES) / land) >= URBAN_MIN_PCT:  # same rounding as pct.developed
-        return URBAN_ID
     best, best_n = None, 0
     for g, codes in GROUPS.items():  # dict order breaks ties
         n = sum(counts.get(c, 0) for c in codes)
@@ -153,6 +175,33 @@ def dominant_cover(counts: dict, land: int, mean_elev: float) -> int:
     if best is None:
         return 0  # only built-up land below the urban threshold
     return forest_id(mean_elev) if best == "forest" else GROUP_ID[best]
+
+
+QUARTERS = ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75))  # quarter-cell centres, in cell units
+
+
+def allocate_residents(cells, cell_km: float, grid: HexGrid, proj: MapProjection, laea: Laea) -> tuple[list[float], float]:
+    """Residents of a LAEA population grid onto hexes: (residents per hex, residents that fall outside the grid).
+
+    `cells` are [e_km, n_km, pop] with the south-west corner of each cell. A cell is split into four quarters with a
+    quarter of its residents each; a quarter goes to the hex holding its centre (LAEA -> lon/lat -> map km).
+    """
+    out, lost = [0.0] * grid.size, 0.0
+    for e, n, pop in cells:
+        q = pop / len(QUARTERS)
+        for fx, fy in QUARTERS:
+            c = grid.cell_at(*proj(*laea.inverse(e + fx * cell_km, n + fy * cell_km)))
+            if c >= 0:
+                out[c] += q
+            else:
+                lost += q
+    return out, lost
+
+
+def inhabited_water(water: list[int], admin: list[int], residents: list[int]) -> list[int]:
+    """Water hexes inside the regions' outlines with at least LAND_MIN_RESIDENTS residents: they are land.
+    WorldCover sees water in a hex whose inhabited land is a strip narrower than half a hex (the Lido, Chioggia)."""
+    return [i for i, w in enumerate(water) if w != LAND and admin[i] >= 0 and residents[i] >= LAND_MIN_RESIDENTS]
 
 
 def simplify(points: list[tuple[float, float]], min_km: float) -> list[tuple[float, float]]:
@@ -415,6 +464,7 @@ def build() -> None:
     dem = load_interim("copernicus_dem")
     wc = load_interim("worldcover")
     osm = load_interim("osm_rivers")
+    popgrid = load_interim("istat_pop_grid")
 
     provinces = sorted(bounds["provinces"], key=lambda p: p["code"])
     comuni = sorted(bounds["comuni"], key=lambda c: c["pro_com"])
@@ -479,7 +529,27 @@ def build() -> None:
         inside = [comune_prov[k] for k in smp if k >= 0]
         if len(inside) * 2 > len(smp):
             admin[i] = majority(inside, comune_prov[smp[0]] if smp[0] >= 0 else None)
+
+    # --- residents: the 1 km census grid onto the hexes; inhabited water inside the regions is land ----------------
+    laea = Laea()
+    residents, lost = allocate_residents(popgrid["cells"], popgrid["cell_km"], grid, proj, laea)
+    residents = [round(r) for r in residents]
+    flipped = inhabited_water(water, admin, residents)
+    for i in flipped:
+        water[i] = LAND
+    print(f"    population grid: {sum(p for *_, p in popgrid['cells']):,} residents in {len(popgrid['cells']):,} cells, "
+          f"{lost:,.0f} off the map grid; {len(flipped)} water hexes inside the regions with at least "
+          f"{LAND_MIN_RESIDENTS:,} residents become land: "
+          + str([(i, comuni[k]["name"] if (k := samples[i][0]) >= 0 else None, residents[i]) for i in flipped]))
     owner = [WATER if water[i] != LAND else (admin[i] if admin[i] >= 0 else FOREIGN) for i in range(grid.size)]
+    pop = [residents[i] if owner[i] >= 0 else 0 for i in range(grid.size)]
+    in_outlines = sum(
+        p for e, n, p in popgrid["cells"]
+        if comune_idx.locate(*proj(*laea.inverse(e + popgrid["cell_km"] / 2, n + popgrid["cell_km"] / 2))) >= 0
+    )
+    print(f"    {sum(pop):,} residents on the regions' land hexes: {sum(pop) / in_outlines:.2%} of the {in_outlines:,} "
+          f"in grid cells centred inside the regions' outlines; "
+          f"{sum(residents[i] for i in range(grid.size) if admin[i] >= 0 and owner[i] < 0):,} left on water hexes")
 
     # --- municipalities for the regions' land cells ----------------------------------------------
     # The hex's municipality must lie in its owner province (majority ownership can differ from the centre
@@ -539,11 +609,16 @@ def build() -> None:
         if water[i] != LAND:
             continue
         land = sum(k for code, k in cnt.items() if code not in WATER_CODES)
-        cover[i] = dominant_cover(cnt, land, elev[i])
+        cover[i] = dominant_cover(cnt, land, elev[i], pop[i])
         if owner[i] >= 0 and land:
             for key, codes in PCT.items():
                 pct[key][i] = round(100 * sum(cnt.get(c, 0) for c in codes) / land)
     print(f"    cover of the regions' land hexes: {dict(sorted(Counter(cover[i] for i in range(grid.size) if owner[i] >= 0).items()))}")
+    urban = Counter(provinces[owner[i]]["abbr"] for i in range(grid.size) if owner[i] >= 0 and cover[i] == URBAN_ID)
+    print(f"    {sum(urban.values())} urban hexes (at least {URBAN_MIN_DENSITY:,} residents per km²): {dict(sorted(urban.items()))}; "
+          f"{sum(1 for i in range(grid.size) if owner[i] >= 0 and cover[i] == 0)} land hexes of the regions without a cover")
+    print("    hexes made land by their residents (cell, municipality, residents, cover, elevation, developed %): "
+          + str([(i, comuni[county[i]]["name"], pop[i], cover[i], elev[i], pct["developed"][i]) for i in flipped]))
 
     # --- rivers --------------------------------------------------------------------------------------
     def on_land(pt):
@@ -593,7 +668,7 @@ def build() -> None:
         "water": WATER_TABLE,
         "relief": RELIEF_TABLE,
         "cover": cover_table,
-        "notes": {"water": WATER_NOTE, "relief": RELIEF_NOTE, "cover": COVER_NOTE, "rivers": RIVERS_NOTE},
+        "notes": {"water": WATER_NOTE, "relief": RELIEF_NOTE, "cover": COVER_NOTE, "pop": POP_NOTE, "rivers": RIVERS_NOTE},
     }
     hexes = Counter(a for a in admin if a >= 0)
     states_out = [
@@ -619,6 +694,7 @@ def build() -> None:
             "relief": relief,
             "cover": cover,
             "pct": pct,
+            "pop": pop,
             "tables": tables,
             "states": states_out,
             "counties": counties_out,
@@ -640,6 +716,7 @@ def build() -> None:
             "cover": cover,
             "pct": pct,
             "elev": elev,
+            "pop": pop,
         },
     )
 
@@ -721,4 +798,17 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     names = {r["name"] for r in w.get("rivers", [])}
     wanted = {"Adige", "Po", "Piave", "Brenta", "Isarco", "Tagliamento"}
     line(wanted <= names, f"rivers: {len(names)} drawn; missing from SPEC's list: {sorted(wanted - names) or 'none'}")
+
+    pop = w.get("pop")
+    if pop is None:
+        out.append(("NOTE", "world.json has no `pop` (residents per hex): residents checks skipped"))
+    else:
+        bad = len(pop) != grid.size or any(not isinstance(p, int) or p < 0 for p in pop)
+        stray = 0 if bad else sum(1 for i in range(grid.size) if pop[i] and owner[i] < 0)
+        if bad or stray:
+            line(False, f"pop: expected {grid.size} non-negative ints, 0 off the regions' land ({stray} hexes are not)")
+        else:
+            dense = sum(1 for p in pop if p >= URBAN_MIN_DENSITY * area)
+            line(True, f"{sum(pop):,} residents (census 2021) on {sum(1 for p in pop if p)} land hexes; {dense} hexes "
+                       f"with at least {URBAN_MIN_DENSITY:,} residents per km², {sum(1 for c in cover if c == URBAN_ID)} urban")
     return out
