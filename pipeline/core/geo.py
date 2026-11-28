@@ -1,98 +1,88 @@
 """Small, dependency-free geometry helpers.
 
-Everything on the map lives in "map km": an Albers equal-area projection of the
-contiguous US, shifted so the top-left of the map is (0, 0) and y points *down*
-(like screen coordinates). Both the hex grid and the browser use this space.
+Everything on the map lives in "map km": UTM zone 32N (the projection of the ISTAT boundary files), in km,
+shifted so the top-left of the map is (0, 0) and y points *down* (like screen coordinates). Both the hex grid
+and the browser use this space. UTM is conformal, not equal-area: over this map the area error stays under 0.2%.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import struct
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import IO, Iterable, Iterator
 
-R_EARTH_KM = 6371.0088
 
+class TransverseMercator:
+    """Ellipsoidal transverse Mercator (Krueger series to n^3: sub-millimetre inside a UTM zone), output in km.
 
-class Albers:
-    """Albers equal-area conic, standard USGS parameters for the lower 48."""
-
-    def __init__(self, lat1=29.5, lat2=45.5, lat0=37.5, lon0=-96.0):
-        p1, p2, p0 = map(math.radians, (lat1, lat2, lat0))
-        self.lon0 = math.radians(lon0)
-        self.n = (math.sin(p1) + math.sin(p2)) / 2
-        self.c = math.cos(p1) ** 2 + 2 * self.n * math.sin(p1)
-        self.rho0 = R_EARTH_KM * math.sqrt(self.c - 2 * self.n * math.sin(p0)) / self.n
-
-    def __call__(self, lon: float, lat: float) -> tuple[float, float]:
-        rho = R_EARTH_KM * math.sqrt(self.c - 2 * self.n * math.sin(math.radians(lat))) / self.n
-        theta = self.n * (math.radians(lon) - self.lon0)
-        return rho * math.sin(theta), self.rho0 - rho * math.cos(theta)
-
-    def inverse(self, x: float, y: float) -> tuple[float, float]:
-        """Albers km → (lon, lat)."""
-        dy = self.rho0 - y
-        rho = math.hypot(x, dy)
-        theta = math.atan2(x, dy)
-        s = (self.c - (rho * self.n / R_EARTH_KM) ** 2) / (2 * self.n)
-        return math.degrees(self.lon0 + theta / self.n), math.degrees(math.asin(max(-1.0, min(1.0, s))))
-
-
-class AlbersEllipsoid:
-    """Ellipsoidal Albers equal-area (Snyder 1987, eqs. 14-3..14-6), output in metres.
-
-    Defaults are EPSG:5070 (NAD83 / Conus Albers): GRS80, lat0 23, lon0 -96,
-    standard parallels 29.5 and 45.5. Used to look up rasters such as NLCD.
+    Defaults are UTM zone 32N on WGS84 (EPSG:32632; ETRS89 / EPSG:25832 differs by well under a metre):
+    central meridian 9 E, scale 0.9996, false easting 500 km.
     """
 
-    def __init__(self, lat1=29.5, lat2=45.5, lat0=23.0, lon0=-96.0, a=6378137.0, inv_f=298.257222101):
+    def __init__(self, lon0=9.0, k0=0.9996, false_e=500.0, false_n=0.0, a=6378.137, inv_f=298.257223563):
         f = 1 / inv_f
-        self.a = a
-        self.e2 = f * (2 - f)
-        self.e = math.sqrt(self.e2)
+        n = f / (2 - f)
         self.lon0 = math.radians(lon0)
-        p1, p2, p0 = map(math.radians, (lat1, lat2, lat0))
-        m1, m2 = self._m(p1), self._m(p2)
-        q1, q2, q0 = self._q(p1), self._q(p2), self._q(p0)
-        self.n = (m1 * m1 - m2 * m2) / (q2 - q1)
-        self.c = m1 * m1 + self.n * q1
-        self.rho0 = a * math.sqrt(self.c - self.n * q0) / self.n
-
-    def _m(self, phi: float) -> float:
-        s = math.sin(phi)
-        return math.cos(phi) / math.sqrt(1 - self.e2 * s * s)
-
-    def _q(self, phi: float) -> float:
-        s, e = math.sin(phi), self.e
-        return (1 - self.e2) * (s / (1 - self.e2 * s * s) - math.log((1 - e * s) / (1 + e * s)) / (2 * e))
+        self.false_e, self.false_n = false_e, false_n
+        self.e = math.sqrt(f * (2 - f))
+        self.ka = k0 * a / (1 + n) * (1 + n * n / 4 + n**4 / 64)
+        self.alpha = (n / 2 - 2 * n * n / 3 + 5 * n**3 / 16, 13 * n * n / 48 - 3 * n**3 / 5, 61 * n**3 / 240)
+        self.beta = (n / 2 - 2 * n * n / 3 + 37 * n**3 / 96, n * n / 48 + n**3 / 15, 17 * n**3 / 480)
+        self.delta = (2 * n - 2 * n * n / 3 - 2 * n**3, 7 * n * n / 3 - 8 * n**3 / 5, 56 * n**3 / 15)
 
     def __call__(self, lon: float, lat: float) -> tuple[float, float]:
-        rho = self.a * math.sqrt(self.c - self.n * self._q(math.radians(lat))) / self.n
-        theta = self.n * (math.radians(lon) - self.lon0)
-        return rho * math.sin(theta), self.rho0 - rho * math.cos(theta)
+        """(lon, lat) in degrees -> (easting, northing) in km."""
+        s = math.sin(math.radians(lat))
+        t = math.sinh(math.atanh(s) - self.e * math.atanh(self.e * s))
+        dl = math.radians(lon) - self.lon0
+        xi = math.atan2(t, math.cos(dl))
+        eta = math.atanh(math.sin(dl) / math.sqrt(1 + t * t))
+        x, y = eta, xi
+        for j, a in enumerate(self.alpha, 1):
+            x += a * math.cos(2 * j * xi) * math.sinh(2 * j * eta)
+            y += a * math.sin(2 * j * xi) * math.cosh(2 * j * eta)
+        return self.false_e + self.ka * x, self.false_n + self.ka * y
+
+    def inverse(self, x: float, y: float) -> tuple[float, float]:
+        """(easting, northing) in km -> (lon, lat) in degrees."""
+        xi, eta = (y - self.false_n) / self.ka, (x - self.false_e) / self.ka
+        xi1, eta1 = xi, eta
+        for j, b in enumerate(self.beta, 1):
+            xi1 -= b * math.sin(2 * j * xi) * math.cosh(2 * j * eta)
+            eta1 -= b * math.cos(2 * j * xi) * math.sinh(2 * j * eta)
+        chi = math.asin(math.sin(xi1) / math.cosh(eta1))
+        lat = chi + sum(d * math.sin(2 * j * chi) for j, d in enumerate(self.delta, 1))
+        return math.degrees(self.lon0 + math.atan2(math.sinh(eta1), math.cos(xi1))), math.degrees(lat)
 
 
 @dataclass
 class MapProjection:
-    """lon/lat → map km (origin top-left, y down)."""
+    """lon/lat -> map km (origin top-left, y down). min_x / max_y are UTM km of the mapped area's west / north edge."""
 
     min_x: float
     max_y: float
     margin: float
 
     def __post_init__(self):
-        self._albers = Albers()
+        self._utm = TransverseMercator()
 
     def __call__(self, lon: float, lat: float) -> tuple[float, float]:
-        x, y = self._albers(lon, lat)
+        return self.from_utm(*self._utm(lon, lat))
+
+    def from_utm(self, x: float, y: float) -> tuple[float, float]:
+        """UTM 32N km (the ISTAT boundary files, already projected) -> map km."""
         return x - self.min_x + self.margin, self.max_y - y + self.margin
 
+    def to_utm(self, x: float, y: float) -> tuple[float, float]:
+        return x + self.min_x - self.margin, self.max_y + self.margin - y
+
     def inverse(self, x: float, y: float) -> tuple[float, float]:
-        """map km → (lon, lat)."""
-        return self._albers.inverse(x + self.min_x - self.margin, self.max_y + self.margin - y)
+        """map km -> (lon, lat)."""
+        return self._utm.inverse(*self.to_utm(x, y))
 
     def to_dict(self) -> dict:
         return {"min_x": self.min_x, "max_y": self.max_y, "margin": self.margin}
@@ -133,7 +123,7 @@ class Shape:
 class ShapeIndex:
     """Bucket shapes by coarse grid square so point lookups only test a few shapes."""
 
-    def __init__(self, shapes: list[Shape], cell_km: float = 100.0):
+    def __init__(self, shapes: list[Shape], cell_km: float = 10.0):
         self.shapes = shapes
         self.cell = cell_km
         self.buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
@@ -170,6 +160,44 @@ def read_kml_placemarks(fileobj: IO[bytes]) -> Iterator[tuple[dict, list[list[tu
             rings.append(pts)
         yield props, rings
         el.clear()
+
+
+def read_dbf(data: bytes, encoding: str = "utf-8") -> Iterator[dict]:
+    """Records of a dBase III table as {field: stripped text} (deleted records are skipped)."""
+    n, header_len, record_len = struct.unpack("<IHH", data[4:12])
+    fields, p, pos = [], 32, 1  # byte 0 of a record is the deletion flag
+    while data[p] != 0x0D:
+        name, size = data[p : p + 11].split(b"\0")[0].decode("ascii"), data[p + 16]
+        fields.append((name, pos, pos + size))
+        pos += size
+        p += 32
+    for k in range(n):
+        rec = data[header_len + k * record_len : header_len + (k + 1) * record_len]
+        if rec[:1] == b"*":
+            continue
+        yield {name: rec[a:b].decode(encoding).strip() for name, a, b in fields}
+
+
+def read_shp_polygons(data: bytes) -> Iterator[list[list[tuple[float, float]]]]:
+    """Rings of every record of a polygon shapefile (shape type 5), in file coordinates; [] for a null shape.
+
+    Holes are separate rings: Shape's even-odd rule handles them.
+    """
+    p = 100
+    while p < len(data):
+        (words,) = struct.unpack(">i", data[p + 4 : p + 8])
+        rec = data[p + 8 : p + 8 + 2 * words]
+        p += 8 + 2 * words
+        (kind,) = struct.unpack("<i", rec[:4])
+        if kind == 0:
+            yield []
+            continue
+        if kind != 5:
+            raise ValueError(f"shapefile record of type {kind}, expected polygons (5)")
+        n_parts, n_points = struct.unpack("<ii", rec[36:44])
+        parts = struct.unpack(f"<{n_parts}i", rec[44 : 44 + 4 * n_parts]) + (n_points,)
+        xy = struct.unpack(f"<{2 * n_points}d", rec[44 + 4 * n_parts : 44 + 4 * n_parts + 16 * n_points])
+        yield [[(xy[2 * k], xy[2 * k + 1]) for k in range(a, b)] for a, b in zip(parts, parts[1:])]
 
 
 def geojson_rings(geom: dict) -> list[list[tuple[float, float]]]:

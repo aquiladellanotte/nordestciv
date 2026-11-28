@@ -231,14 +231,6 @@ class CheckTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertTrue(self.run_check(web, interim).failed, label)
 
-    def test_published_zero_is_a_note(self):
-        web, interim = dataset()
-        web["cities.json"][0]["yields"] = {**YIELDS, "food": 0}
-        interim["acs_1yr"] = {"data": {"cbsa": {"10000": {"C24030_004": 0.0, "C24030_031": 0.0}}}}
-        rep = self.run_check(web, interim)
-        self.assertEqual(self.levels(rep, "WARN"), [])
-        self.assertTrue(any("published as 0" in m for m in self.levels(rep, "NOTE")))
-
     def test_null_growth_is_fine(self):
         web, interim = dataset()
         web["cities.json"][1] = {**web["cities.json"][1], "growth": None}
