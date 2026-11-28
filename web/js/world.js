@@ -215,6 +215,7 @@ export function applyLens(w, lens, band = null) {
 // that part of the state (clamped to ±35°), and a font size (km) that fits the state's extent.
 function computeStateLabels(w) {
   const { grid } = w;
+  const K = grid.R / 25; // the size limits below are km on the original 25 km hexes
   const { owner, states } = w.raw;
   const n = grid.size;
   const dist = new Int16Array(n).fill(-1);
@@ -294,7 +295,7 @@ function computeStateLabels(w) {
     const bestFit = (text) => {
       let pick = null;
       for (const ang of tries) {
-        const f = fitAlong(w, s, a, ang, text, Math.min(0.62 * across(ang), 0.75 * depth, 150));
+        const f = fitAlong(w, s, a, ang, text, Math.min(0.62 * across(ang), 0.75 * depth, 150 * K));
         const score = f.size * (ang === angle ? 1.1 : 1);
         if (!pick || score > pick.score) pick = { ...f, text, angle: ang, score };
       }
@@ -302,9 +303,9 @@ function computeStateLabels(w) {
     };
     let pick = bestFit(name);
     // Names that cannot be set at a readable size fall back to the postal code (capped, so it stays modest).
-    if (pick.size < 18 && states[s].abbr) {
+    if (pick.size < 18 * K && states[s].abbr) {
       pick = bestFit(states[s].abbr);
-      pick.size = Math.min(pick.size, 40);
+      pick.size = Math.min(pick.size, 40 * K);
     }
     labels.push({ state: s, text: pick.text, x: pick.x, y: pick.y, angle: pick.angle, size: pick.size, depth: dist[a] });
   }

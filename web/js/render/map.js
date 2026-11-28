@@ -294,7 +294,7 @@ export function warmSprites(ctx, vp, w, opts = {}) {
 }
 
 function drawEdgeFog(ctx, vp, W, H) {
-  const band = 260;
+  const band = Math.min(260, Math.min(W, H) * 0.06); // km: scaled to the map, so a small territory is not all mist
   const v = vp;
   if (v.x0 > band && v.y0 > band && v.x1 < W - band && v.y1 < H - band) return;
   // Beyond the map: misty deep ocean (not grey), so tall/portrait screens read as open sea.

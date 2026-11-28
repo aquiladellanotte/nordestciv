@@ -78,6 +78,9 @@ async function main() {
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
   const cam = new Camera(world.width, world.height);
+  // Zoom limits were tuned for 25 km hexes: scale them to this map's hex size.
+  const HEX_K = 25 / (world.grid?.radius || 25);
+  cam.maxScale *= HEX_K;
   let dpr = 1;
   let hits = [];
   let queued = false;
@@ -440,7 +443,7 @@ async function main() {
   }
 
   function focusCity(city) {
-    const s = Math.min(cam.maxScale, Math.max(cam.scale, 0.8));
+    const s = Math.min(cam.maxScale, Math.max(cam.scale, 0.8 * HEX_K));
     flyToVisible(w.grid.cx(city.cell), w.grid.cy(city.cell), s);
   }
 
