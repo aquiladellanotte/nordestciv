@@ -21,6 +21,8 @@ sorgente originale, fermati e chiedi a Filippo.
 - Una fase per volta (SPEC §8). Ogni fase si chiude con un commit, `docs/STATO.md` aggiornato e i criteri soddisfatti.
 - Dopo la Fase 0 e prima del rilascio ci si ferma e si aspetta l'approvazione di Filippo.
 - Documenti in `docs/` in italiano. Codice, commenti e messaggi di commit in inglese.
+- Divisione del lavoro chiesta da Filippo: il codice lo scrivono sottoagenti su Opus (`model: "opus"`); la sessione
+  principale pianifica, scrive gli incarichi, verifica i risultati (test, numeri, diff) e fa i commit.
 
 ## Comandi
 
