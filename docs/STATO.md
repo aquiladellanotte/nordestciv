@@ -1,5 +1,156 @@
 # Stato del progetto
 
+## Fase 2, città ed economia — chiusa il 28 novembre 2026
+
+![La mappa con le città](images/fase2-mappa.jpg)
+
+Altre due viste: [pianura veneta e laguna](images/fase2-pianura.jpg), [Verona con il pannello della città](images/fase2-verona.jpg).
+
+### Cosa è fatto
+
+- **52 città**: i sistemi locali del lavoro (SLL 2021) con il comune centrale nelle due regioni. Ognuna ha banner,
+  popolazione 2019–2025, cinque rese, addetti per settore, elenco dei comuni membri e impronta sugli esagoni.
+- **9 province e il riepilogo del Nord-Est** con le stesse cifre.
+- **Comuni riportati ai confini 2026** prima di ogni somma: 863 codici del 2019 sugli 842 attuali, solo fusioni.
+- **Residenti sugli esagoni** dalla griglia ISTAT a 1 km del censimento 2021: 5.876.746 persone su 4.192 esagoni.
+- **Sei fonti nuove** scaricate tramite la pipeline: composizione dei SLL e raccordo dei codici, popolazione per età,
+  griglia di popolazione, valore aggiunto delle imprese, addetti per settore, occupati residenti.
+- **Front end**: grafica delle città in scala (Padova, Venezia e Verona usano la grafica delle grandi città),
+  tessere abitate dove vive la gente, euro e numeri all'italiana, pannello della città con i comuni membri, campi
+  senza fonte nascosti invece che vuoti.
+- **Test**: 151, tutti verdi. `pipeline check`: 42 PASS, 0 WARN, 0 FAIL.
+- `docs/RESE.md` spiega in parole semplici che cosa conta ogni resa.
+
+Il codice di questa fase è stato scritto da sottoagenti su Opus; la sessione principale ha pianificato, verificato e
+fatto i commit, come chiesto da Filippo.
+
+### Criteri di chiusura
+
+| Criterio (SPEC §8) | Esito |
+| --- | --- |
+| La popolazione sommata per provincia coincide con il totale ISTAT | **Soddisfatto**: in tutte e 9 le province, e in tutti gli anni 2019–2025. Totale 2025: 5.939.724 |
+| L'oro sommato per provincia coincide con il totale provinciale della stessa fonte | **Soddisfatto a Vicenza nei termini concordati; nelle altre otto province a meno dell'arrotondamento della fonte, che Filippo deve ancora confermare** (decisione 1) |
+| I primi dieci SLL per popolazione sono plausibili | **Da giudicare a occhio**: Padova 636.092, Venezia 611.627, Verona 604.988, Treviso 318.883, Vicenza 292.485, Trento 221.965, Bassano del Grappa 210.869, Arzignano 207.901, Bolzano 190.339, Conegliano 163.896 |
+| Nessuna città ha rese mancanti senza una nota | **Soddisfatto**: nessuna resa mancante. Schio ha l'oro incompleto, segnalato con «≥» |
+
+Oro per provincia: totale pubblicato da ISTAT meno somma dei comuni.
+
+| Provincia | Scarto | Spiegazione |
+| --- | --- | --- |
+| Vicenza | +74.442.000 € | Arsiero e Laghi, oscurati da ISTAT e lasciati `null` |
+| Bolzano, Trento, Verona, Belluno, Treviso, Venezia, Padova, Rovigo | Da −5.000 € a +4.000 € | Arrotondamento della fonte, che pubblica migliaia di euro |
+
+L'accordo con Filippo diceva «scarto spiegato per intero dai comuni oscurati». Nelle otto province senza comuni
+oscurati lo scarto non è zero: è di qualche migliaio di euro su miliardi. Il controllo automatico lo accetta fino a
+500 € per comune, cioè metà dell'unità in cui la fonte pubblica. Questa tolleranza l'ho scelta io e non è ancora
+stata approvata.
+
+Arzignano davanti a Bolzano può sorprendere: il SLL di Arzignano ha 32 comuni, quello di Bolzano 16. È la
+composizione ufficiale ISTAT.
+
+### Riscontri indipendenti
+
+- Popolazione e rese di tutte le 52 città sono state ricalcolate da zero dalla sessione principale, con un secondo
+  programma, e coincidono.
+- ISTAT pubblica anche il valore aggiunto per SLL. Per i 49 SLL interamente dentro le due regioni la somma dei comuni
+  dà quel totale, entro l'arrotondamento; l'unico scarto è Schio, per i due comuni oscurati.
+- Città più i 17 comuni di SLL con centro fuori regione: 5.880.113 + 59.611 = 5.939.724, il totale delle province.
+
+### Le cifre del Nord-Est
+
+| Voce | Valore | Anno | Fonte |
+| --- | --- | --- | --- |
+| Popolazione | 5.939.724 | 2025 | ISTAT, popolazione residente |
+| Crescita | −0,32% | 2019–2025 | Idem |
+| Cibo | 98.999 occupati residenti in agricoltura | 2021 | Censimento permanente |
+| Produzione | 821.982 addetti | 2024 | Registro delle unità locali |
+| Scienza | 220.817 addetti | 2024 | Idem |
+| Cultura | 21.378 addetti | 2024 | Idem |
+| Oro | 139,56 miliardi di euro | 2023 | Risultati economici delle imprese |
+
+### Scelte fatte in questa fase, da conoscere
+
+| Tema | Scelta | Perché |
+| --- | --- | --- |
+| Esagoni d'acqua abitati | Un esagono dentro le regioni con almeno 3.000 residenti è terra anche se l'acqua prevale | Chioggia, il Lido, Giudecca e Castello erano acqua. Con 2.000 diventava terra anche Murano, ma la prova «Venezia circondata da acqua» falliva: ho alzato la soglia, non toccato la prova |
+| Tessere urbane | Urbano se almeno 1.500 residenti per km² (soglia Eurostat dei centri urbani), **oppure** se l'edificato è l'uso del suolo più esteso | La sola regola dei residenti di SPEC §5 disegnava Porto Marghera come prato e toglieva le città fuori regione. 141 esagoni urbani nelle due regioni: 80 per densità, 61 per edificato |
+| Tessere abitate (solo disegno) | Un esagono con almeno 4.000 residenti ha una sua tessera di paese o città | Con soglie più basse mezza provincia di Padova diventava un paese solo |
+| Posizione del banner | L'esagono più popolato del comune centrale | È una regola, non una scelta a mano. Effetto: **il banner di Venezia cade su Mestre** |
+| Scala della grafica | `pop_scale` 8,3: la terza città (Verona) raggiunge la soglia delle grandi città | SPEC §5, regola 4 |
+| Commercio | Chiave nuova `trade` per la sezione G | Ingrosso e dettaglio non si separano come nell'originale |
+| Oro delle province | Il totale pubblicato da ISTAT, non la somma dei comuni | È la cifra completa; la somma dei comuni resta nel file per il controllo |
+
+### Cosa è `null` e perché
+
+- **Valore aggiunto di Arsiero e Laghi**: oscurato dalla fonte. L'oro di Schio è la somma degli altri comuni.
+- **Reddito, affitto, valore delle case, disoccupazione, incidenza dell'affitto**: nessuna fonte comunale in questa
+  versione. Il reddito dichiarato (MEF) arriva come lente in Fase 4.
+- **Valore aggiunto per settore**: la fonte lo dà per comune solo come industria e servizi.
+- **Vista città**: professioni, spostamenti, titolo di studio e origine sono vuoti; c'è solo l'età, come deciso.
+- **Addetti pubblici**: il registro delle imprese non copre scuola e sanità pubbliche né la pubblica amministrazione.
+
+### Limiti e cose rimaste indietro
+
+- **L'interfaccia è ancora in inglese** e in più punti parla degli Stati Uniti («UNITED STATES», «State», «FIPS»,
+  «U.S. share»). I numeri sono già in euro e in formato italiano; i testi sono la Fase 5.
+- **Vista città affollata**: ogni esagono dell'impronta mostra i suoi residenti, compresi molti «≈0» in montagna.
+- **Classifiche dell'oro**: Schio vi compare senza il «≥» che ha nel pannello.
+- **Telefono**: nella vista iniziale entrano solo tre banner, e quello di Verona tocca il nome della provincia.
+- **Etichetta «Produzione»** nelle cinque caselle delle rese: è appena più larga della casella.
+- **Pagine di sviluppo** (`web/dev/`): non applicano la scala della grafica. Servono in Fase 6 per il trailer.
+- **Consiglieri**: restano Economia, Persone, Conoscenza, Territorio ed Explorer, funzionanti ma con testi americani;
+  gli altri sono nascosti finché mancano i loro dati.
+- **Cinque file opzionali mancanti** (risorse, infrastrutture, meraviglie, rotte, militare): il sito funziona; i
+  primi tre tornano in Fase 3.
+- Il front end è cambiato più del previsto: 36 file, circa 430 righe, quasi tutte per i formati dei numeri e per
+  nascondere ciò che non ha dati.
+- Durante la fase il container è stato riavviato una volta; non si è perso nulla.
+
+### Decisioni che servono da Filippo
+
+**Su questa fase**
+
+1. **Tolleranza sull'oro.** Va bene considerare «coincidente» uno scarto entro l'arrotondamento della fonte (500 € per
+   comune), dove non ci sono comuni oscurati?
+
+**Prima della Fase 3**
+
+2. **Banner di Venezia su Mestre.** La regola (esagono più popolato del comune centrale) lo mette in terraferma, con
+   la grafica dei grattacieli delle grandi città. Alternativa: usare le coordinate del comune in Wikidata, che di
+   solito indicano il centro storico; la fonte entra comunque in Fase 3. Quale preferisci?
+3. **Centrali.** Proposta: OpenStreetMap come fonte, con la dicitura «impianti con potenza indicata in
+   OpenStreetMap», e la banca dati JRC (2019) come riscontro al posto del GSE.
+4. **Siti UNESCO seriali.** Proposta: una meraviglia per sito (Dolomiti una volta, non nove).
+5. **Murano.** Resta acqua. Se la vuoi terra, va riformulata la prova su Venezia («gruppo di esagoni di terra non
+   collegato alla terraferma»).
+
+**Prima della Fase 4**
+
+6. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto).
+7. **Anno del turismo.** Proposta: 2025, con l'avvertenza che include gli affitti privati. Alternativa: 2024.
+
+**Prima della Fase 5**
+
+8. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
+9. **Consiglieri.** Quali tenere oltre all'Explorer?
+10. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
+11. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
+12. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
+    lente sui gruppi linguistici.
+
+### Decisioni già prese (28 novembre 2026)
+
+- Rese: Produzione, Scienza e Cultura dagli addetti nel luogo di lavoro (2024); Cibo dagli occupati residenti in
+  agricoltura (2021). Deroga a SPEC §6, approvata.
+- Vista città: solo la riga dell'età nella versione 1. Approvato.
+- Aspetto del mondo della Fase 1: approvato.
+- Griglia di popolazione: file ISTAT al posto di Eurostat. Approvato.
+- OpenStreetMap: prima l'istanza principale, poi VK Maps; il manifest registra quale ha risposto.
+- Territorio (Veneto + Trentino-Alto Adige) ed esagoni (1,5 km): confermati.
+- Divisione del lavoro: il codice lo scrivono sottoagenti su Opus; la sessione principale pianifica e verifica.
+
+---
+
 ## Fase 1, mondo — chiusa il 28 novembre 2026
 
 ![La mappa delle due regioni](images/fase1-mappa.jpg)
@@ -78,47 +229,6 @@ con la Fase 2; non ho allentato il controllo per farlo passare.
   suolo in Python puro. Si fa una volta: le costruzioni successive la saltano se nulla è cambiato.
 - OpenStreetMap è stato scaricato da VK Maps: l'istanza principale non ha risposto nemmeno questa volta.
 - Il nome del pacchetto (`usaciv` in `pyproject.toml` e nel comando `package`) cambia con il nome pubblico.
-
-### Decisioni che servono da Filippo
-
-**Prima della Fase 2**
-
-1. **Vista città, file `citizens`.** L'originale mostra file di figurine per occupazione, età, spostamenti,
-   istruzione e origine. SPEC non ne parla. Proposta: nella versione 1 solo l'età; il resto nascosto.
-2. **Aspetto del mondo.** Se rilievo, bosco o numero di fiumi non ti convincono guardando la mappa, le soglie sono
-   costanti in testa a `pipeline/build/world.py` e si cambiano in un minuto (più 4 di ricostruzione).
-
-**Prima della Fase 3**
-
-3. **Centrali.** Proposta: OpenStreetMap come fonte, con la dicitura «impianti con potenza indicata in
-   OpenStreetMap», e la banca dati JRC (2019) come riscontro al posto del GSE.
-4. **Siti UNESCO seriali.** Proposta: una meraviglia per sito (Dolomiti una volta, non nove).
-
-**Prima della Fase 4**
-
-5. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto). I due indicatori hanno anni diversi
-   (2024 e 2020), popolazioni di riferimento diverse (censimento 2021 e 2011) e ordini di grandezza diversi
-   (33 mila e 754 mila residenti esposti).
-6. **Anno del turismo.** Proposta: 2025, ultimo disponibile, con l'avvertenza che include gli affitti privati.
-   Alternativa: 2024.
-
-**Prima della Fase 5**
-
-7. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento, sapendo che
-   tocca quasi tutti i moduli del front end?
-8. **Consiglieri.** L'Explorer resta. Gli altri nove cruscotti si disattivano nella versione 1, come prevede
-   SPEC §6, oppure se ne adatta qualcuno?
-9. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
-10. Le decisioni aperte di SPEC §11 non ancora prese: nome pubblico e dominio, hosting e statistiche, invito al
-    contatto, tedesco, lente sui gruppi linguistici.
-
-### Decisioni già prese (28 novembre 2026)
-
-- Rese: Produzione, Scienza e Cultura dagli addetti nel luogo di lavoro (F06, 2024); Cibo dagli occupati residenti
-  in agricoltura (F07, 2021). Deroga a SPEC §6, approvata.
-- Griglia di popolazione: file ISTAT al posto di Eurostat, che resta come riserva. Approvato.
-- OpenStreetMap: si prova prima l'istanza principale, poi VK Maps; il manifest registra quale ha risposto.
-- Territorio (Veneto + Trentino-Alto Adige) ed esagoni (1,5 km): confermati.
 
 ---
 

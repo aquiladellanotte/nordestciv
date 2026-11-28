@@ -106,4 +106,8 @@ Valgono in ogni fase e prevalgono sulla fretta di finire: il valore del prodotto
 - Le costanti del territorio (raggio dell'esagono, margine, regioni, anno dei confini) stanno in
   `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
 - I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
-- `pipeline check` dà un FAIL atteso su `cities.json` finché la Fase 2 non costruisce le città.
+- `pipeline check` non deve avere FAIL: dalla Fase 2 passa pulito (42 PASS).
+- L'API ISTAT (`esploradati.istat.it`) blocca per 1–2 giorni chi supera 5 richieste al minuto: la pipeline impone
+  20 secondi tra le richieste. Non chiamare gli indirizzi dei metadati; quello che serve è in `docs/FONTI.md`.
+- Mai `pipeline build` senza nomi o con `--deps` se non si vuole ricostruire il mondo: nominare i builder.
+- Vista città: nella versione 1 solo la riga dell'età (deciso da Filippo); le altre righe restano `null` e nascoste.
