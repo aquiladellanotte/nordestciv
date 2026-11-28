@@ -1,0 +1,95 @@
+# nordestciv — istruzioni per Claude Code
+
+Fork di [usaciv](https://karpathy.ai/usaciv/) di Andrej Karpathy (MIT), adattato a Veneto e Trentino-Alto Adige.
+
+**`SPEC.md` è la fonte di verità.** Leggilo per intero prima di lavorare. Se trovi un conflitto tra `SPEC.md` e il
+sorgente originale, fermati e chiedi a Filippo.
+
+## Dove guardare
+
+| File | Cosa contiene |
+| --- | --- |
+| `SPEC.md` | Obiettivo, decisioni, unità di gioco, fonti, fasi, regole |
+| `docs/STATO.md` | Resoconto dell'ultima fase: cosa è fatto, cosa è `null`, decisioni aperte |
+| `docs/PIANO.md` | Per ogni fonte e builder dell'originale: cosa lo sostituisce o perché si elimina |
+| `docs/FONTI.md` | Per ogni fonte: indirizzo esatto, formato, anno, licenza, esito del download di prova |
+| `docs/DATA_CONTRACTS.md` | La forma di ogni file in `web/data/`: è la legge, insieme a `pipeline/check.py` |
+| `README.md` | README dell'originale (architettura, comandi) |
+
+## Come si lavora
+
+- Una fase per volta (SPEC §8). Ogni fase si chiude con un commit, `docs/STATO.md` aggiornato e i criteri soddisfatti.
+- Dopo la Fase 0 e prima del rilascio ci si ferma e si aspetta l'approvazione di Filippo.
+- Documenti in `docs/` in italiano. Codice, commenti e messaggi di commit in inglese.
+
+## Comandi
+
+Python 3.11+ gestito da `uv`, **sola libreria standard**. Front end: moduli ES e Canvas 2D, senza npm né build.
+
+```bash
+uv run --frozen python -m pipeline serve          # http://127.0.0.1:8765
+uv run --frozen python -m pipeline list           # fonti e builder in ordine di costruzione
+uv run --frozen python -m pipeline fetch|process|build [nomi]
+uv run --frozen python -m pipeline all --offline  # tutto, usando solo la cache
+uv run --frozen python -m pipeline check          # esce con 1 se c'è un FAIL
+uv run --frozen python -m pipeline build catalog  # scrive web/data/sources.json
+uv run --frozen python -m pipeline package        # pacchetto per la pubblicazione (senza web/dev/)
+uv run --frozen python -m unittest discover -s tests
+```
+
+`--frozen` evita che `uv` riscriva `uv.lock` (le versioni recenti ne cambiano il formato).
+
+## Regole (SPEC §9)
+
+Valgono in ogni fase e prevalgono sulla fretta di finire: il valore del prodotto è che ogni numero sia tracciabile.
+
+### Dati
+
+1. Ogni numero mostrato risale a un file in `data/raw/` scaricato tramite `pipeline/core/fetch.py`, con indirizzo,
+   data e impronta nel manifest di provenienza. Niente download fuori da quel meccanismo.
+2. Nessun valore inventato, stimato a occhio o preso dalla memoria del modello. Se un dato manca, il campo è `null`
+   e l'interfaccia lo dice.
+3. Una stima è ammessa solo se è una regola scritta, applicata a tutti e spiegata nell'Almanacco (esempio: ripartire
+   un totale provinciale in proporzione agli addetti).
+4. I valori oscurati dalla fonte per riservatezza statistica restano `null`; non si ricostruiscono per differenza.
+5. Se una fonte non risponde o ha cambiato formato, non la si sostituisce in silenzio: si annota in `docs/FONTI.md`,
+   si usa la riserva prevista e lo si segnala nel resoconto di fase.
+6. `web/data/` si genera solo dalla pipeline. Mai modifiche a mano ai file prodotti.
+7. Solo statistiche aggregate. Nessun dato su singole persone o singole imprese, nessuna raccolta da pagine che
+   richiedono login.
+
+### Codice
+
+8. Prima di scrivere un modulo nuovo, leggere il modulo dell'originale che fa la stessa cosa e seguirne forma, nomi
+   e stile.
+9. La forma dei file in `web/data/` resta quella del contratto. Se una deroga è inevitabile, si aggiornano insieme
+   `docs/DATA_CONTRACTS.md`, `check.py` e il codice che legge quel file.
+10. Dipendenze: si usano quelle dell'originale (nessuna: sola libreria standard). Una libreria nuova entra solo se
+    serve davvero, con una riga di motivazione in `docs/PIANO.md`. Il front end resta senza npm e senza build.
+11. Test con la sola libreria standard, come l'originale. Si aggiungono test per la conversione di coordinate,
+    l'assegnazione comune → esagono, il quoziente di localizzazione e le prove di plausibilità di SPEC §4 e §6.
+12. Commit piccoli e frequenti, uno o più per fase, con messaggi che dicono cosa è cambiato nei dati.
+13. Dopo il primo download si lavora con `--offline`, per non riscaricare e per non pesare sui server delle fonti.
+
+### Licenze e nomi
+
+14. `LICENSE` MIT e nome di Karpathy restano. Il file `NOTICE` dichiara: fork di usaciv, cosa è stato cambiato, da chi.
+15. Ogni fonte compare nell'Almanacco con la formula di attribuzione che la sua licenza richiede. I file derivati da
+    OpenStreetMap si marcano come ODbL in `sources.json`.
+16. Non si usano nome, logo o grafica del videogioco Civilization. La grafica è quella del sorgente di usaciv; nei
+    testi si parla di "mappa strategica".
+
+### Come riferire
+
+17. A fine fase, un resoconto breve in `docs/STATO.md`: cosa è fatto, quali criteri passano, cosa è `null` e perché,
+    quali decisioni servono da Filippo.
+18. Un criterio non soddisfatto si dichiara come tale. Non si abbassa la soglia e non si riscrive il test per farlo
+    passare.
+
+## Accordi presi con Filippo (28 novembre 2026)
+
+- Territorio: Veneto + Trentino-Alto Adige, senza Friuli Venezia Giulia. Esagoni di raggio 1,5 km (`HEX_KM`).
+- Criterio "oro per provincia" della Fase 2: soddisfatto se lo scarto dal totale provinciale è spiegato per intero
+  dai comuni oscurati, elencati in `docs/STATO.md`. I valori oscurati non si ricostruiscono.
+- Lente frane e alluvioni: una lente o due, si decide dopo aver visto i dati.
+- Download di prova della Fase 0: fatti fuori dal repository, mai in `data/raw/`; i download veri passano da `fetch.py`.
