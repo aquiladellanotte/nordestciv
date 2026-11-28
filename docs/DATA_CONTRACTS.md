@@ -1,24 +1,55 @@
 # Data contracts (v2)
 
 The pipeline (Python) and the browser (web/js) agree on these files in `web/data/`. Change a contract here first, then on
-both sides. All coordinates are **map km**: Albers equal-area, origin top-left, y **down** (see `pipeline/core/geo.py`).
-Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see
-`pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means "no data". Never write `0` as a stand-in for "unknown".
+both sides. All coordinates are **map km**: UTM zone 32N (EPSG:32632), origin top-left, y **down** (see
+`pipeline/core/geo.py`). Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top,
+odd-r layout, see `pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means "no data". Never write `0` as a
+stand-in for "unknown".
+
+## This fork: what the original names mean here
+
+The file shapes and field names are those of usaciv, so the map engine reads them unchanged. Read them as follows:
+
+| Name in the files | In usaciv | Here |
+|---|---|---|
+| `states`, `fips`, `abbr` | US states, FIPS code, postal code | **Provinces**: the 3-digit province code that prefixes municipality codes (`021` … `029`), car-plate code (`BZ`, `VE`…) |
+| `counties`, `geoid` | US counties | **Municipalities (comuni)**: 6-digit ISTAT code (`PRO_COM_T`), boundaries of 1 January 2026 |
+| city, `cbsa` | Metro / micro areas (CBSA) | **Local labour systems (SLL 2021)** whose central municipality is in the two regions |
+| "nation" | The lower 48 | The two regions together (Veneto + Trentino-Alto Adige/Südtirol) |
+| "US cells", `owner >= 0` | Cells of the lower 48 | Land cells inside the two regions |
+| `owner == -2` ("foreign") | Canada, Mexico | Land outside the two regions: other Italian regions, Austria, Switzerland. Drawn under fog, no data |
+
+Additions to the original contract are marked **(fork)** where they appear. Sections are adapted phase by phase:
+
+| Section | Status |
+|---|---|
+| Pipeline conventions, world.json | Adapted (Phase 1) |
+| states.json, nation.json, lenses.json, cities.json | Shape unchanged; built in reduced form (economic figures null, land lenses only, no cities) until Phases 2 and 4. The text below still describes the original US content |
+| counties.json, resources.json, optional map-layer files | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
 
 * **Sources** (`pipeline/sources/*.py`) are discovered automatically: any `Source` subclass with `info = SourceInfo(...)`.
   `process()` returns a dict. It may include `"vintage"` (str) and `"_files"` (list of raw-file paths relative to
   `data/raw/<id>/` that this processing actually used; the Almanac cites only those).
+* **Raster sources (fork)** (`copernicus_dem`, `worldcover`) keep their GeoTIFF tiles in `data/raw/<id>/` and put only
+  the tile index in the interim (`tiles: [{file, lat, lon, …}]`). The world builder reads the tiles itself with
+  `pipeline/core/tiff.py`: 23 million elevation samples and 1.2 billion land-cover pixels do not fit a JSON interim.
 * **Builders** (`pipeline/build/*.py`) are discovered automatically: a module with `REQUIRES`, `PRODUCES` and `build()`.
   They run in dependency order. Interims made by builders start with `_`. Helpers without `build()` (e.g. `yields.py`) are fine.
-* The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs), `owner`, `county`,
-  `county_samples` (7 county indices per US cell, `[]` for other cells; sample 0 = centre), `states` (fips list, same order as
-  world.json states), `counties` (geoid list), `water`, `cover`, `pct` (same as world.json). Builders that need to know whether a
-  cell is land must use `owner[cell] >= 0`.
+* The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs: UTM km of the mapped
+  area's west and north edge, and the margin), `owner`, `county`, `county_samples` (7 municipality indices per land
+  cell of the regions, `[]` for other cells; sample 0 = centre), `states` (province codes, same order as world.json
+  states), `counties` (municipality codes), `water`, `cover`, `pct` (same as world.json), and **(fork)** `admin` (the
+  province index of every cell inside the regions' outlines, land or water: the lagoon belongs to Venezia) and `elev`.
+  Builders that need to know whether a cell is land of the regions must use `owner[cell] >= 0`.
+* **Territory settings (fork)** live in `pipeline/core/region.py`: `HEX_KM` (hex radius, 1.5), `MARGIN_KM`, the ISTAT
+  region codes, the boundary year and the whole-degree window for raster tiles. Nothing else hard-codes them.
 * Python is **standard library only**. Downloads go through `Source.download()` (or `Source.download_prefix()` for the
   leading block of a big sorted file), which cache them and record provenance in `data/raw/<id>/manifest.json`;
   `Source.discard(rel_path)` forgets a cached file that turned out to be bad. All three wrap `core.fetch`.
+  The file formats the standard library does not read are read by hand: polygon shapefiles and dBase tables
+  (`core/geo.py`), tiled DEFLATE GeoTIFFs (`core/tiff.py`).
 * Under `--offline` (`core.fetch.OFFLINE`, `Source.offline`) sources skip discovery requests and use the newest complete
   cached data; a download of a file that is not cached raises `OfflineError`.
 * **Builder checks.** Any module in `pipeline/build/` may define `check(web_dir: Path) -> list[(level, message)]`, level one
@@ -27,51 +58,68 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   `web_dir` (tests point it at a tiny synthetic dataset); report a **missing output as a NOTE** (never WARN/FAIL: the unit
   tests run every discovered check against a dataset without your files); a check that raises is reported as a FAIL.
   Validate your file's shape against this document (keys, types, null rules, cell ranges against world.json) and add a
-  short data-quality summary (counts, coverage) as PASS/NOTE lines.
-* **ACS interims.** `acs_1yr` keeps every estimate line (`<TABLE>_<line>`, e.g. `C24010_007`) of its tables for the nation
-  (`geos["0100000US"]`), the states (`geos["0400000USss"]`) and every CBSA (`cbsa["<5-digit code>"]`): `b01003 c24030 b19025
-  b19013 b25064 b25077 b23025` plus, for citizens, `c24010` (occupation; male lines 002-037, female = male + 36), `b01001`
-  (age; male 003-025, female = male + 24), `b01002` (median age), `c08301` (commute), `c15003` (education 25+) and `b05002`
-  (place of birth). Sexes are **not** summed in the interim: builders add male + female lines. Census leaves some small
-  CBSAs out of a table entirely (C24010 has 520 of 536 CBSAs, C08301 525, B05002 535): the CBSA's record then simply lacks
-  those keys (treat as null). `acs_5yr` (`geos["0500000USsscc"]`, counties) adds `b21001` (veterans: `B21001_001` civilian
-  population 18+, `_002` veterans) and `b23025` (`B23025_001` population 16+, `_006` in the armed forces, by residence).
+  short data-quality summary (counts, coverage) as PASS/NOTE lines. The world builder's check holds the plausibility
+  tests of SPEC section 4.
 
 ## world.json
 
 ```jsonc
 {
   "version": 2,
-  "grid": {"radius": 25, "cols": 117, "rows": 90},
-  "width": 5002.0, "height": 3301.7, "margin": 200,
-  "owner":  [int],   // -1 water, -2 foreign land (Canada, Mexico, the Caribbean), >=0 index into states
-  "county": [int],   // index into counties, -1 if none
-  "elev":   [int],   // metres. Land: mean of land samples only. Water: mean of the hex's ETOPO samples below sea
-                     // level (its depth, <= 0); lakes: min(mean, 0); -4000 where ETOPO has no samples
-  "elev_max": [int], // optional: metres, the highest land sample in the hex (0 for water); the art uses it for snow
-  "water":  [int],   // 0 land, 1 ocean, 2 coast (next to land or shallower than 200 m), 3 lake
-  "relief": [int],   // 0 flat, 1 hills, 2 mountains, 3 peaks (alpine). 0 for water. A hex whose lower 60% of land
-                     // samples is flat lowland (spread < 60 m, under 400 m) is eased one class (valley floors)
-  "cover":  [int],   // land-cover id (see tables.cover). 0 = unknown/none (water, foreign land outside NLCD)
-  "pct": {           // share of the cell's land samples, 0..100 ints (US cells; 0 elsewhere)
+  "grid": {"radius": 1.5, "cols": 95, "rows": 128},
+  "width": 243.7, "height": 284.7, "margin": 15.0,
+  "utm": {"min_x": 605.979, "max_y": 5220.268, "margin": 15.0},   // (fork) MapProjection kwargs: map km ⇄ UTM 32N km
+  "owner":  [int],   // -1 water, -2 land outside the two regions, >=0 index into states (provinces)
+  "county": [int],   // index into counties (municipalities), -1 if none (water, land outside the regions)
+  "elev":   [int],   // metres. Land: mean of all the DEM samples in the hex (a surface model: buildings and canopy
+                     // included). Water: 0 (no depth data is used)
+  "elev_max": [int], // metres, the highest DEM sample in the hex (0 for water); the art uses it for snow
+  "water":  [int],   // 0 land, 1 open sea, 2 coast and lagoon (sea within 4 hexes of land), 3 lake
+  "relief": [int],   // 0 flat, 1 hills, 2 mountains, 3 peaks (alpine). 0 for water. A hilly or mountainous hex whose
+                     // lower 60% of samples lies within 60 m is eased one class (valley floors)
+  "cover":  [int],   // land-cover id (see tables.cover). 0 = none (water). Land outside the regions has a cover too
+  "pct": {           // share of the cell's land pixels, 0..100 ints (land cells of the regions; 0 elsewhere)
     "forest": [int], "crop": [int], "pasture": [int], "grass": [int], "shrub": [int],
     "wetland": [int], "developed": [int]
   },
   "tables": {
-    "water":  [{"id": 0, "name": "Land"}, {"id": 1, "name": "Ocean", "color": "#1b4266", "rule": "..."}, ...],
-    "relief": [{"id": 0, "name": "Flat", "rule": "..."}, ...],
-    "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35", "nlcd": [41], "rule": "..."}, ...]
+    "water":  [{"id": 0, "name": "Terra", "rule": "..."}, {"id": 1, "name": "Mare aperto", "color": "#1b4266", "rule": "..."}, ...],
+    "relief": [{"id": 0, "name": "Pianura", "rule": "..."}, ...],
+    "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Bosco di latifoglie", "color": "#4f7a35", "worldcover": [10], "rule": "..."}, ...],
+    "notes":  {"water": "...", "relief": "...", "cover": "...", "rivers": "..."}
   },
-  "states":   [{"fips": "01", "abbr": "AL", "name": "Alabama"}],
-  "counties": [{"geoid": "01001", "name": "Autauga County"}],
-  "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}]   // clipped to the map; no lake centerlines
+  "states":   [{"fips": "021", "abbr": "BZ", "name": "Bolzano/Bozen",
+                "region": "04", "region_name": "Trentino-Alto Adige/Südtirol",   // (fork)
+                "area_km2": 7397.8415,   // (fork) official ISTAT surface area (Situas), inland water included
+                "hexes": 1260}],         // (fork) cells inside the province's outline, land or water
+  "counties": [{"geoid": "021001", "name": "Aldino/Aldein"}],   // the bilingual ISTAT form where there is one
+  "rivers":   [{"name": "Adige", "rank": 2, "pts": [x0, y0, x1, y1, ...]}]   // clipped to the map; not drawn over water hexes
 }
 ```
 
-Cover ids (fixed): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed · 4 scrub (scrub & desert) ·
-5 grassland · 6 pasture · 7 cropland · 8 wetland · 9 urban · 10 barren · 11 ice.
-Dominant cover per cell = the largest group among its land samples. A cell is **urban** if NLCD 22+23+24 (developed
-low/med/high) ≥ 30% of land samples. NLCD 21 (developed open space) counts toward grassland.
+Texts that the interface shows (`name`, `rule`, `notes`) are in Italian.
+
+**Water** comes from land cover, not from the administrative outlines (which include the Venice lagoon and the Veneto
+shore of Lake Garda): a hex is water when at least half of its WorldCover pixels are permanent water (class 80) or have
+no data (open sea). A water hex is a lake when its lowest DEM sample is at least 3 m high (sea and lagoon are at 0).
+
+**Owner** of a land hex: the province holding the majority of its 7 sample points (centre + six points 60% of the way
+to each corner), looked up in the ISTAT municipality outlines; land with fewer than 4 points inside the regions is -2.
+
+**Relief** from the standard deviation and the mean of the hex's DEM samples: hills from 30 m of deviation, mountains
+from 150 m or a mean of 1,900 m, peaks from a mean of 2,300 m. The thresholds are written in `tables.relief`.
+
+Cover ids (fixed, with the original keys) and the ESA WorldCover classes behind them: 0 none · 1 forest_deciduous ·
+2 forest_evergreen · 3 forest_mixed (all three: class 10, tree cover; split by the hex's mean elevation, below 800 m,
+from 1,200 m, and in between: a drawing choice, WorldCover has one tree class) · 4 scrub (20 shrubland) · 5 grassland
+(100 moss and lichen) · 6 pasture (30 grassland: meadows and pastures) · 7 cropland (40) · 8 wetland (90, 95) · 9 urban
+(50 built-up) · 10 barren (60) · 11 ice (70). Dominant cover per cell = the largest group among its land pixels. A cell
+is **urban** if built-up is ≥ 30% of its land pixels. `pct` keys: forest 10, crop 40, pasture 30, grass 100, shrub 20,
+wetland 90 + 95, developed 50. From Phase 2 on, urban tiles follow residents per hex (SPEC section 5, rule 3).
+
+**Rivers**: the main streams of OpenStreetMap river relations that run for at least 40 km inside the two regions or
+along their border (within one hex). `rank` (2, 4, 6 or 7: smaller is wider) follows the length on the map: from 250,
+120 and 60 km.
 
 ## cities.json
 

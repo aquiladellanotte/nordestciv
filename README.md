@@ -1,3 +1,8 @@
+> **nordestciv — lavori in corso.** Questo repository è un fork di usaciv di Andrej Karpathy (licenza MIT) che
+> adatta la mappa a Veneto e Trentino-Alto Adige con dati pubblici italiani ed europei. Il README qui sotto è ancora
+> quello dell'originale e descrive gli Stati Uniti: verrà riscritto a mappa finita. Lo stato del lavoro è in
+> [`docs/STATO.md`](docs/STATO.md), il progetto in [`SPEC.md`](SPEC.md), le fonti in [`docs/FONTI.md`](docs/FONTI.md).
+
 # usaciv: the United States as a strategy game, built from real data
 
 **Live: [karpathy.ai/usaciv](https://karpathy.ai/usaciv)** · Source code:

@@ -79,7 +79,7 @@ e la 12, più il builder `citizens` (punto 4): stanno in `STATO.md`.
 | `bls_qcew` | Distretti e soprannomi | Sostituita | F06, addetti delle unità locali per settore, tutta Italia |
 | `etopo` | Rilievo, profondità del mare | Sostituita | F22, Copernicus DEM GLO-90 |
 | `nlcd` | Uso del suolo | Sostituita | F02, ESA WorldCover 2021 |
-| `natural_earth` | Paesi vicini, laghi, fiumi | Resta in parte, a scala 1:10m | F23 per paesi e regioni confinanti. Fiumi da OpenStreetMap (F17): in Natural Earth mancano Brenta, Isarco e Tagliamento. Laguna e Garda da F02 e F22 |
+| `natural_earth` | Paesi vicini, laghi, fiumi | Eliminata (Fase 1) | Fiumi da OpenStreetMap (F17): in Natural Earth mancano Brenta, Isarco e Tagliamento. Terra, laguna e laghi da F02 e F22. I territori confinanti sono disegnati dal loro rilievo e uso del suolo; l'originale non ne scrive i nomi |
 | `natural_earth_roads` | Strade e ferrovie | Sostituita | F17, OpenStreetMap; Natural Earth resta come riserva |
 | `eia_860m` | Centrali elettriche | Sostituita | F16: OpenStreetMap, con la banca dati europea JRC come riscontro al posto del GSE |
 | `eia_coal`, `msha_mines`, `eia_shale_plays` | Miniere, giacimenti | Eliminate | Nessun equivalente rilevante nel territorio. Vigneti e meleti (F19) entrano come risorse agricole nella 1.1 |

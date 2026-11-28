@@ -93,3 +93,15 @@ Valgono in ogni fase e prevalgono sulla fretta di finire: il valore del prodotto
   dai comuni oscurati, elencati in `docs/STATO.md`. I valori oscurati non si ricostruiscono.
 - Lente frane e alluvioni: una lente o due, si decide dopo aver visto i dati.
 - Download di prova della Fase 0: fatti fuori dal repository, mai in `data/raw/`; i download veri passano da `fetch.py`.
+- Rese: Produzione, Scienza e Cultura dagli addetti nel luogo di lavoro (ISTAT ASIA unità locali, 2024); Cibo dagli
+  occupati residenti in agricoltura (censimento permanente, 2021). È una deroga a SPEC §6, approvata.
+- Griglia di popolazione a 1 km: file ISTAT al posto di quello Eurostat, che resta come riserva.
+- OpenStreetMap: si prova prima `overpass-api.de`, poi l'istanza di VK Maps; il manifest registra quale ha risposto.
+
+## Note pratiche
+
+- Il mondo (`pipeline build world`) impiega circa 4 minuti: legge l'uso del suolo ai 10 m pieni in Python puro.
+- Le costanti del territorio (raggio dell'esagono, margine, regioni, anno dei confini) stanno in
+  `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
+- I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
+- `pipeline check` dà un FAIL atteso su `cities.json` finché la Fase 2 non costruisce le città.

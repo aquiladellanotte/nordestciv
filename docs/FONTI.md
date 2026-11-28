@@ -687,3 +687,28 @@ per la sola Italia in un file 150 volte più piccolo.
   acque del DEM.
 - Lago di Garda: presente alla scala 1:10m.
 - Paesi e regioni confinanti (solo sfondo ed etichette): Natural Earth 1:10m va bene.
+
+---
+
+## Aggiornamento della Fase 1 (28 novembre 2026)
+
+Le fonti del mondo sono state scaricate davvero, tramite `pipeline/core/fetch.py`. Indirizzi, date e impronte di ogni
+file sono in `web/data/sources.json` (l'Almanacco), che si rigenera da solo a ogni costruzione.
+
+| Fonte | Modulo | File scaricati | Note |
+| --- | --- | --- | --- |
+| F01, confini ISTAT 2026 | `istat_boundaries` | 1 (10 MB) | Come nella prova |
+| F01b, Situas | `situas` | 4 report JSON (6 MB) | Nomi e superfici ufficiali al 01/01/2026 |
+| F02, ESA WorldCover | `worldcover` | 4 tessere (315 MB) | Lette a piena risoluzione, 10 m |
+| F22, Copernicus DEM | `copernicus_dem` | 16 tessere (71 MB) | Tutte presenti |
+| F17, OpenStreetMap, fiumi | `osm_rivers` | 1 risposta JSON (22 MB), 171 relazioni fluviali | L'istanza principale non ha risposto; ha risposto VK Maps |
+
+Scostamenti rispetto alla ricognizione, tutti annunciati in `STATO.md`:
+
+- **Natural Earth (F23) non è più usata.** Terra e acqua vengono dall'uso del suolo, i fiumi da OpenStreetMap, e
+  l'originale non disegna i nomi dei territori confinanti: non resta nulla per cui servirebbe. Il modulo è stato
+  tolto. Se in Fase 5 si vorranno le etichette dei vicini (SPEC §4), si rivaluta.
+- **OpenStreetMap**: la pipeline prova prima `overpass-api.de`, poi `maps.mail.ru` (VK Maps). Il manifest registra
+  quale ha risposto. La finestra richiesta è il rettangolo 10–14° E, 44–48° N.
+- **Le maschere delle acque del DEM** (`AUXFILES/…_WBM.tif`) non servono: il lago si distingue dal mare con la quota
+  minima dell'esagono.
