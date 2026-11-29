@@ -108,6 +108,9 @@ Decisi il 29 novembre 2026, dopo la Fase 2:
   più popolato. Il caso che l'ha deciso è Venezia, che cadeva su Mestre.
 - Esagoni d'acqua abitati: terra da 3.000 residenti. Murano resta acqua; la prova su Venezia non si tocca.
 - Tessere urbane: almeno 1.500 residenti per km², oppure edificato come uso del suolo più esteso.
+- Centrali (Fase 3): fonte OpenStreetMap, con la dicitura «impianti con potenza indicata in OpenStreetMap»; la banca
+  dati europea JRC (2019) serve solo da riscontro, al posto del GSE.
+- Siti UNESCO seriali (Fase 3): una meraviglia per sito (le Dolomiti una volta, non nove).
 
 ## Note pratiche
 
