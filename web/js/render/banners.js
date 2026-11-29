@@ -634,6 +634,9 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       if (spot) {
         ptr = spot.side ? (spot.side > 0 ? SIDE_PTR : width - SIDE_PTR) : Math.round(width / 2);
         x = Math.round(sx - ptr);
+        // Near the screen edge the plate slides inside it, the pointer still over the city (fits() checks it is on the plate).
+        const cx = Math.max(bx0 + EDGE, Math.min(bx1 - EDGE - width, x));
+        if (cx !== x) { ptr += x - cx; x = cx; }
         const lift = Math.max(10, Rpx * (cityIsDot(city, Rpx) ? 0.55 : 0.75));
         y = below ? Math.round(sy + Math.max(8, Rpx * 0.6) + POINTER) : Math.round(sy - lift - height);
         tab = 0;
@@ -666,7 +669,8 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     // pointer over the city, before leaving the plate out.
     if (blocked(rect)) {
       tiered = false;
-      const fits = () => !blocked(rect) && x >= bx0 + EDGE && x + width <= bx1 - EDGE && y - POINTER >= EDGE && y + height + POINTER <= cam.h - EDGE;
+      const fits = () => !blocked(rect) && ptr >= 9 && ptr <= width - 9 && x >= bx0 + EDGE && x + width <= bx1 - EDGE
+        && y - POINTER >= EDGE && y + height + POINTER <= cam.h - EDGE;
       if (!SPOTS.some((spot) => (layout(spot), fits()))) continue;
     }
     placed.push(rect);

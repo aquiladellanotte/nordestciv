@@ -74,7 +74,7 @@ composizione ufficiale ISTAT.
 | Esagoni d'acqua abitati | Un esagono dentro le regioni con almeno 3.000 residenti è terra anche se l'acqua prevale | Chioggia, il Lido, Giudecca e Castello erano acqua. Con 2.000 diventava terra anche Murano, ma la prova «Venezia circondata da acqua» falliva: ho alzato la soglia, non toccato la prova |
 | Tessere urbane | Urbano se almeno 1.500 residenti per km² (soglia Eurostat dei centri urbani), **oppure** se l'edificato è l'uso del suolo più esteso | La sola regola dei residenti di SPEC §5 disegnava Porto Marghera come prato e toglieva le città fuori regione. 141 esagoni urbani nelle due regioni: 80 per densità, 61 per edificato |
 | Tessere abitate (solo disegno) | Un esagono con almeno 4.000 residenti ha una sua tessera di paese o città | Con soglie più basse mezza provincia di Padova diventava un paese solo |
-| Posizione del banner | L'esagono più popolato del comune centrale | È una regola, non una scelta a mano. Effetto: **il banner di Venezia cade su Mestre** |
+| Posizione del banner | Nel centro del comune centrale: dal punto che Wikidata indica per il comune, l'esagono più popolato del comune entro un esagono di distanza | Deciso da Filippo il 29 novembre: con la regola di prima (esagono più popolato del comune) il banner di Venezia cadeva su Mestre. Vedi «Dopo la chiusura» |
 | Scala della grafica | `pop_scale` 8,3: la terza città (Verona) raggiunge la soglia delle grandi città | SPEC §5, regola 4 |
 | Commercio | Chiave nuova `trade` per la sezione G | Ingrosso e dettaglio non si separano come nell'originale |
 | Oro delle province | Il totale pubblicato da ISTAT, non la somma dei comuni | È la cifra completa; la somma dei comuni resta nel file per il controllo |
@@ -104,6 +104,36 @@ composizione ufficiale ISTAT.
 - Il front end è cambiato più del previsto: 36 file, circa 430 righe, quasi tutte per i formati dei numeri e per
   nascondere ciò che non ha dati.
 - Durante la fase il container è stato riavviato una volta; non si è perso nulla.
+
+### Dopo la chiusura: banner nel centro storico (29 novembre 2026)
+
+Filippo ha scelto di mettere i banner nel centro storico. Fatto, da due sottoagenti Opus, e verificato:
+
+- **Fonte nuova**: coordinate dei comuni da Wikidata (CC0), scaricate tramite la pipeline. Tutti gli 842 comuni le
+  hanno. Ha risposto la copia pubblica QLever: il servizio ufficiale ha restituito un file troncato, che la pipeline
+  ora riconosce e scarta. Con le coordinate arrivano anche i nomi in tedesco e in ladino (806 comuni li hanno tutti e
+  tre), che serviranno alla ricerca in Fase 5.
+- **Regola**: si parte dal punto di Wikidata del comune centrale e, tra il suo esagono e i sei vicini, si sceglie
+  quello del comune con più residenti. Il raggio di un esagono serve perché alcune coordinate sono arrotondate al
+  centesimo di grado o cadono fuori dall'abitato.
+- **Risultato**: 34 banner stanno sull'esagono del punto, 18 su un vicino più popolato, nessuno ha avuto bisogno
+  di ripieghi. **Venezia sta sull'isola in laguna** (31.150 residenti nell'esagono, 4 esagoni vicini su 6 sono acqua),
+  e un controllo automatico lo verifica. Rispetto alla regola di prima cambiano 8 banner: Venezia, Castelrotto, Tione,
+  Cavalese, Malles, Vipiteno, Malé, Pieve di Soligo.
+- **Targhette sovrapposte**: spostandosi, il banner di Venezia finiva dietro quello di Padova nella vista iniziale e
+  il motore lo scartava. Ora una targhetta che si sovrappone prova altre cinque posizioni (sotto la città, di lato)
+  prima di sparire, con la punta sempre sull'esagono della città. Nella vista iniziale compaiono Padova, Venezia,
+  Verona, Treviso e Vicenza.
+- `pipeline check`: 43 PASS, 0 FAIL. Test: 169, tutti verdi.
+
+Difetti che restano:
+
+- **Tione di Trento**: il punto di Wikidata cade circa 3 km a sud del paese, oltre il raggio della correzione. Il
+  banner sta a un esagono dall'abitato, su un esagono assegnato al comune vicino (Borgo Lares). Correggerlo vorrebbe
+  dire scegliere la posizione a mano.
+- **Telefono**: nella vista iniziale restano tre banner (Padova, Treviso, Vicenza). Venezia e Verona non entrano:
+  ogni posizione si sovrappone a un'altra targhetta o esce dallo schermo. Servirebbe una targhetta più corta.
+- **Nomi delle province**: le targhette evitano le altre targhette ma non i nomi delle province, come nell'originale.
 
 ### Decisioni che servono da Filippo
 
