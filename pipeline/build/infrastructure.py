@@ -1,22 +1,23 @@
 """Tile improvements: motorways and main railway lines rasterised onto hex links, plus ports and airports.
 
-Lines are never shipped as polylines. Each OpenStreetMap line (the ways of one motorway `ref` chained end to end;
-railway ways one by one) is clipped to the map, sampled every SAMPLE_KM along its length, each sample is mapped to its
-hex, repeats in a row are dropped, a cell whose neighbours on the line already touch is dropped (the line only clipped
+Lines are never shipped as polylines. Each OpenStreetMap way is clipped to the map, sampled every SAMPLE_KM along its
+length, each sample is mapped to its hex, repeats in a row are dropped, a cell whose neighbours on the line already touch is dropped (the line only clipped
 its corner; this keeps a road along a row boundary from zigzagging), and every step between two cells becomes a link
 between neighbouring cells (a step that skips cells is filled with a hex line walk). The browser draws a link as a
 road or rail segment from hex centre to hex centre. Samples on land outside the two regions break the line, and a
 link needs one end on land of the regions and neither end on land outside them (Austria, Switzerland, the other
 Italian regions).
 
-The original sampled every 4 km on 25 km hexes: every distance here is scaled by HEX_KM / 25.
+The original sampled every 4 km on 25 km hexes: every distance here is scaled by HEX_KM / 25. Ways are rasterised one
+by one: chaining a motorway's ways end to end (world.chain_lines) joins its two carriageways into loops, and the corner
+rule then cuts the loops' tips, leaving gaps; adjacent ways share their end point, so no gap opens between them.
 
 Roads: one class, every carriageway OpenStreetMap tags `highway=motorway` (slip roads are `motorway_link`, left out),
 named by its national `ref` (A4, A22, SPV…). Rail: one tier, every way tagged `railway=rail` + `usage=main`.
 
 Airports: every airport of Eurostat's avia_paoa whose position (Wikidata, by ICAO code) falls in a hex inside the two
 regions; passengers of the latest year in the dataset; an airport whose series stops earlier stays, with passengers
-null and a note. Ports: every port of Eurostat's mar_go_aa whose UN/LOCODE position falls in a hex inside the two
+null and a note if it has data in the last STALE_YEARS years. Ports: every port of Eurostat's mar_go_aa whose UN/LOCODE position falls in a hex inside the two
 regions; a port without coordinates in UN/LOCODE is left out and listed. A site's `cell` is the land cell of the
 regions at its point, or the nearest one up to SITE_RINGS hexes away (ports in the lagoon); x/y stay the true position.
 """

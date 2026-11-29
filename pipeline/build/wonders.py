@@ -549,9 +549,12 @@ def check(web_dir) -> list[tuple[str, str]]:
         if x.get("curated") is not False:
             bad.append(f"{tag}: curated must be false")
         m = x.get("metrics") or {}
-        for k in ("enrolled", "area_km2", "sitelinks", "components_inside"):
+        for k in ("enrolled", "area_km2", "sitelinks"):
             if m.get(k) is not None and not (_is_num(m[k]) and m[k] > 0):
                 bad.append(f"{tag}: metrics.{k} must be > 0 or null")
+        if x.get("rule") == "unesco" and not (isinstance(m.get("components_inside"), int)
+                                              and 0 <= m["components_inside"] <= (m.get("components") or 0)):
+            bad.append(f"{tag}: metrics.components_inside must be an int between 0 and metrics.components")
         if x.get("rule") == "landmark":
             per_hex[x.get("cell")] += 1
     dup = [k for k, v in ranks.items() if v > 1]
@@ -567,7 +570,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     crowded = {c: n for c, n in per_hex.items() if n > PER_HEX}
     out.append(("FAIL" if crowded else "PASS",
                 f"wonders.json: at most {PER_HEX} cultural properties per hex"
-                + (f" (over: {crowded})" if crowded else f" ({len(per_hex)} hexes hold one)")))
+                + (f" (over: {crowded})" if crowded else f" ({sum(per_hex.values())} on {len(per_hex)} hexes)")))
     size = path.stat().st_size
     out.append(("WARN" if size > 300_000 else "PASS", f"wonders.json {size / 1e3:.0f} kB (eager budget ~300 kB)"))
     wonders = d.get("wonders") or []
