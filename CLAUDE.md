@@ -100,6 +100,15 @@ Valgono in ogni fase e prevalgono sulla fretta di finire: il valore del prodotto
 - Griglia di popolazione a 1 km: file ISTAT al posto di quello Eurostat, che resta come riserva.
 - OpenStreetMap: si prova prima `overpass-api.de`, poi l'istanza di VK Maps; il manifest registra quale ha risposto.
 
+Decisi il 29 novembre 2026, dopo la Fase 2:
+
+- Oro per provincia: vale come coincidente uno scarto entro l'arrotondamento della fonte (500 € per comune) dove non
+  ci sono comuni oscurati; dove ci sono, lo scarto è spiegato da quei comuni.
+- Banner delle città: nel centro storico del comune centrale (coordinate del comune in Wikidata), non sull'esagono
+  più popolato. Il caso che l'ha deciso è Venezia, che cadeva su Mestre.
+- Esagoni d'acqua abitati: terra da 3.000 residenti. Murano resta acqua; la prova su Venezia non si tocca.
+- Tessere urbane: almeno 1.500 residenti per km², oppure edificato come uso del suolo più esteso.
+
 ## Note pratiche
 
 - Il mondo (`pipeline build world`) impiega circa 4 minuti: legge l'uso del suolo ai 10 m pieni in Python puro.

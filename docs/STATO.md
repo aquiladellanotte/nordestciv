@@ -29,7 +29,7 @@ fatto i commit, come chiesto da Filippo.
 | Criterio (SPEC §8) | Esito |
 | --- | --- |
 | La popolazione sommata per provincia coincide con il totale ISTAT | **Soddisfatto**: in tutte e 9 le province, e in tutti gli anni 2019–2025. Totale 2025: 5.939.724 |
-| L'oro sommato per provincia coincide con il totale provinciale della stessa fonte | **Soddisfatto a Vicenza nei termini concordati; nelle altre otto province a meno dell'arrotondamento della fonte, che Filippo deve ancora confermare** (decisione 1) |
+| L'oro sommato per provincia coincide con il totale provinciale della stessa fonte | **Soddisfatto**: a Vicenza lo scarto sono i due comuni oscurati; nelle altre otto province sta entro l'arrotondamento della fonte, tolleranza approvata da Filippo il 29 novembre |
 | I primi dieci SLL per popolazione sono plausibili | **Da giudicare a occhio**: Padova 636.092, Venezia 611.627, Verona 604.988, Treviso 318.883, Vicenza 292.485, Trento 221.965, Bassano del Grappa 210.869, Arzignano 207.901, Bolzano 190.339, Conegliano 163.896 |
 | Nessuna città ha rese mancanti senza una nota | **Soddisfatto**: nessuna resa mancante. Schio ha l'oro incompleto, segnalato con «≥» |
 
@@ -42,8 +42,7 @@ Oro per provincia: totale pubblicato da ISTAT meno somma dei comuni.
 
 L'accordo con Filippo diceva «scarto spiegato per intero dai comuni oscurati». Nelle otto province senza comuni
 oscurati lo scarto non è zero: è di qualche migliaio di euro su miliardi. Il controllo automatico lo accetta fino a
-500 € per comune, cioè metà dell'unità in cui la fonte pubblica. Questa tolleranza l'ho scelta io e non è ancora
-stata approvata.
+500 € per comune, cioè metà dell'unità in cui la fonte pubblica. Filippo ha approvato questa tolleranza il 29 novembre.
 
 Arzignano davanti a Bolzano può sorprendere: il SLL di Arzignano ha 32 comuni, quello di Bolzano 16. È la
 composizione ufficiale ISTAT.
@@ -108,37 +107,38 @@ composizione ufficiale ISTAT.
 
 ### Decisioni che servono da Filippo
 
-**Su questa fase**
-
-1. **Tolleranza sull'oro.** Va bene considerare «coincidente» uno scarto entro l'arrotondamento della fonte (500 € per
-   comune), dove non ci sono comuni oscurati?
-
 **Prima della Fase 3**
 
-2. **Banner di Venezia su Mestre.** La regola (esagono più popolato del comune centrale) lo mette in terraferma, con
-   la grafica dei grattacieli delle grandi città. Alternativa: usare le coordinate del comune in Wikidata, che di
-   solito indicano il centro storico; la fonte entra comunque in Fase 3. Quale preferisci?
-3. **Centrali.** Proposta: OpenStreetMap come fonte, con la dicitura «impianti con potenza indicata in
+1. **Centrali.** Proposta: OpenStreetMap come fonte, con la dicitura «impianti con potenza indicata in
    OpenStreetMap», e la banca dati JRC (2019) come riscontro al posto del GSE.
-4. **Siti UNESCO seriali.** Proposta: una meraviglia per sito (Dolomiti una volta, non nove).
-5. **Murano.** Resta acqua. Se la vuoi terra, va riformulata la prova su Venezia («gruppo di esagoni di terra non
-   collegato alla terraferma»).
+2. **Siti UNESCO seriali.** Proposta: una meraviglia per sito (Dolomiti una volta, non nove).
 
 **Prima della Fase 4**
 
-6. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto).
-7. **Anno del turismo.** Proposta: 2025, con l'avvertenza che include gli affitti privati. Alternativa: 2024.
+3. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto).
+4. **Anno del turismo.** Proposta: 2025, con l'avvertenza che include gli affitti privati. Alternativa: 2024.
 
 **Prima della Fase 5**
 
-8. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
-9. **Consiglieri.** Quali tenere oltre all'Explorer?
-10. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
-11. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
-12. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
-    lente sui gruppi linguistici.
+5. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
+6. **Consiglieri.** Quali tenere oltre all'Explorer?
+7. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
+8. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
+9. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
+   lente sui gruppi linguistici.
 
-### Decisioni già prese (28 novembre 2026)
+### Decisioni già prese
+
+Il 29 novembre 2026, dopo la Fase 2:
+
+- **Tolleranza sull'oro**: approvata. Uno scarto entro l'arrotondamento della fonte (500 € per comune) vale come
+  coincidenza. Il criterio dell'oro della Fase 2 è quindi soddisfatto in tutte e nove le province.
+- **Banner nel centro storico**: il banner di una città sta nel punto che Wikidata indica per il comune centrale,
+  non sull'esagono più popolato. Vedi «Dopo la chiusura» qui sotto.
+- **Murano resta acqua**: la soglia degli esagoni d'acqua abitati resta a 3.000 residenti.
+- **Tessere urbane**: approvata la regola «almeno 1.500 residenti per km², oppure edificato più esteso».
+
+Il 28 novembre 2026:
 
 - Rese: Produzione, Scienza e Cultura dagli addetti nel luogo di lavoro (2024); Cibo dagli occupati residenti in
   agricoltura (2021). Deroga a SPEC §6, approvata.
