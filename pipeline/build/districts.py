@@ -301,6 +301,12 @@ def excess(emp, q) -> float:
     return emp * (1 - 1 / q) if emp and q and q > 1 else 0.0
 
 
+def pick_speciality(subs: list[tuple]) -> tuple | None:
+    """The listed speciality: the highest LQ (SPEC section 6: "il settore con il quoziente più alto"); ties go to
+    more persons employed, then to the lower code. `subs` are (code, lq, emp, excess, lower_bound) tuples."""
+    return min(subs, key=lambda x: (-x[1], -x[2], x[0]), default=None)
+
+
 def evaluate(m: Metrics, fips: list[str], total: float | None, wet: bool = True, catalog=None) -> list[dict]:
     """Every district that passes the rule for this set of municipalities, strongest first (max MAX_PER_CITY).
 
@@ -328,11 +334,12 @@ def evaluate(m: Metrics, fips: list[str], total: float | None, wet: bool = True,
                 subs.append((code, slq, s["emp"], excess(s["emp"], slq), s["suppressed"] > 0))
         special = [x for x in subs if x[1] >= SPECIALTY_LQ
                    and (x[2] >= SPECIALTY_JOBS or x[2] >= SPECIALTY_SHARE * total)]
-        best_sub = max(special or subs, key=lambda x: x[3], default=None)
+        best_sub = pick_speciality(special or subs)
         specialty = bool(special)
         if not (broad or specialty):
             continue
-        strength = max(excess(v["emp"], dlq) if broad else 0, best_sub[3] if specialty else 0)
+        # ranking as in the original: the qualifying speciality with most persons employed above the norm
+        strength = max(excess(v["emp"], dlq) if broad else 0, max(x[3] for x in special) if specialty else 0)
         out.append({
             "id": d["id"], "lq": _r(dlq, 2), "emp": round(v["emp"]), "share": _r(share, 4),
             "avg_pay": None,
