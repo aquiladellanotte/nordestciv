@@ -1,6 +1,6 @@
 // Explorer: the generic slice-and-dice. Pick a level, any columns, filter, sort, plot any X / Y / size / colour,
 // brush points onto the map, and show a column as a map lens where one exists.
-import { esc, fin, colorScale, robustDomain, extent, RAMPS } from "../core/util.js";
+import { esc, fin, colorScale, robustDomain, extent, RAMPS, T } from "../core/util.js";
 import { fmtValue, fmtShort, fmtCell, parseNum, count3, compact, int } from "../core/fmt.js";
 import { rampLegend, swatchLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
@@ -19,16 +19,11 @@ const DEFAULT_XY = {
   metros: { x: "income", y: "manufacturing", s: "population", c: "growth" },
   counties: { x: "income", y: "old_age", s: "population", c: "altitude" },
 };
-// Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
-const SHORT = {
-  population: "People", gdp_pc: "Value added per resident", land_km2: "Area", energy_mw: "Mapped power",
-  // (fork) this map's long column labels, with break points so the header fits a ~60 px column
-  productivity: "€ per ad&shy;detto", manufacturing: "Quota mani&shy;fattura", old_age: "Vec&shy;chiaia",
-  income: "Reddito medio", growth: "Cre&shy;scita",
-  // districts.json and citizens.json columns (loaded when the Explorer opens)
-  city_type: "City type", n_districts: "Districts (n)", asia_emp: "Persons employed", top_industry: "Top activity", top_lq: "Top LQ",
-};
+// Table headers: short enough for a ~60 px column (they wrap to two lines; a soft hyphen marks where a long word may
+// break). The texts are in strings.js (advisors.explorer.short).
+const SHORT = T("explorer.short") || {};
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", "contains", "≠"] };
+const opLabel = (o) => (o === "contains" ? T("explorer.opContains") : o);
 
 // Remember the explorer's setup per viewer (a convenience; the page works without it).
 const STORE = "advisors.explorer.v2"; // v2: this map's columns (a v1 setup named US columns)
@@ -54,12 +49,12 @@ export async function mount(ctx) {
   const L = () => data.levels[st.level];
 
   // --- controls -------------------------------------------------------------------------------------------------
-  const top = section(el, { title: "Explore the data", note: "Choose what to compare, filter it, sort the table, and plot any two columns. Hover a row or a point to see it on the map; drag across the chart to select a group." });
+  const top = section(el, { title: T("explorer.title"), note: esc(T("explorer.note")) });
   const lvRow = document.createElement("div");
   lvRow.className = "adv-row";
   top.appendChild(lvRow);
   segmented(lvRow, {
-    label: "Level", value: st.level,
+    label: T("explorer.level"), value: st.level,
     options: avail.map((k) => ({ value: k, label: data.levels[k].label })),
     onChange: (v) => { st.level = v; st.filters = st.filters.filter((f) => L().field(f.key)); st.sel = null; persist(); rebuild(); },
   });
@@ -78,7 +73,7 @@ export async function mount(ctx) {
   top.appendChild(summary);
 
   // --- table ----------------------------------------------------------------------------------------------------
-  const tBody = section(el, { title: "Table" });
+  const tBody = section(el, { title: T("explorer.tableTitle") });
   const selRow = document.createElement("div");
   selRow.className = "adv-row";
   tBody.appendChild(selRow);
@@ -87,7 +82,7 @@ export async function mount(ctx) {
   let table = null;
 
   // --- chart ----------------------------------------------------------------------------------------------------
-  const cBody = section(el, { title: "Chart" });
+  const cBody = section(el, { title: T("explorer.chartTitle") });
   const axes = document.createElement("div");
   axes.className = "adv-axes";
   cBody.appendChild(axes);
@@ -113,7 +108,7 @@ export async function mount(ctx) {
   // --- logic ----------------------------------------------------------------------------------------------------
   const fieldOpts = (withNone = false, numeric = true) => {
     const fs = L().fields.filter((f) => (numeric ? f.format !== "text" : f.key !== "name"));
-    return [...(withNone ? [{ value: "", label: "None" }] : []), ...fs.map((f) => ({ value: f.key, label: f.label, group: f.group }))];
+    return [...(withNone ? [{ value: "", label: T("explorer.none") }] : []), ...fs.map((f) => ({ value: f.key, label: f.label, group: f.group }))];
   };
   const numeric = (f) => f && f.format !== "text";
   const val = (r, k) => r.v[k] ?? null;
@@ -151,14 +146,14 @@ export async function mount(ctx) {
       if (!groups.has(f.group)) groups.set(f.group, []);
       groups.get(f.group).push(f);
     }
-    colsBox.innerHTML = `<summary class="adv-mini">Columns (${on.size})</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
+    colsBox.innerHTML = `<summary class="adv-mini">${esc(T("explorer.columns", { n: on.size }))}</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
   }
   colsBox.addEventListener("change", (e) => {
     const k = e.target.value;
     const list = st.cols[st.level].filter((x) => x !== k);
     if (e.target.checked) list.push(k);
     st.cols = { ...st.cols, [st.level]: list };
-    colsBox.querySelector("summary").textContent = `Columns (${list.length})`;
+    colsBox.querySelector("summary").textContent = T("explorer.columns", { n: list.length });
     persist();
     buildTable();
   });
@@ -166,21 +161,21 @@ export async function mount(ctx) {
   function renderFilterBuilder() {
     fRow.innerHTML = "";
     const fs = L().fields;
-    const fsel = selectBox(fRow, { label: "Filter", value: fs.find((f) => f.key === "population")?.key || fs[0].key, options: fs.map((f) => ({ value: f.key, label: f.label, group: f.group })) });
+    const fsel = selectBox(fRow, { label: T("explorer.filter"), value: fs.find((f) => f.key === "population")?.key || fs[0].key, options: fs.map((f) => ({ value: f.key, label: f.label, group: f.group })) });
     const ops = document.createElement("select");
-    ops.setAttribute("aria-label", "Comparison");
+    ops.setAttribute("aria-label", T("explorer.comparison"));
     const valIn = document.createElement("input");
     valIn.type = "text";
-    valIn.placeholder = "e.g. 10k, 25%, VI";
-    valIn.setAttribute("aria-label", "Value");
+    valIn.placeholder = T("explorer.phDefault");
+    valIn.setAttribute("aria-label", T("explorer.value"));
     const add = document.createElement("button");
     add.type = "button";
     add.className = "adv-mini";
-    add.textContent = "Add";
+    add.textContent = T("explorer.add");
     const syncOps = () => {
       const f = L().field(fsel.value);
-      ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option>${esc(o)}</option>`).join("");
-      valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 30k" : "e.g. 10k") : st.level === "counties" ? `e.g. ${L().rows[0]?.v.state || ""}` : "text";
+      ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option value="${esc(o)}">${esc(opLabel(o))}</option>`).join("");
+      valIn.placeholder = numeric(f) ? T(f.format === "pct" || f.format === "signed" ? "explorer.phPct" : f.format === "usd" || f.format === "money" ? "explorer.phMoney" : "explorer.phNumber") : st.level === "counties" ? T("explorer.phTextExample", { v: L().rows[0]?.v.state || "" }) : T("explorer.phText");
     };
     fsel.select.addEventListener("change", syncOps);
     syncOps();
@@ -188,7 +183,7 @@ export async function mount(ctx) {
       const f = L().field(fsel.value);
       if (!f || !valIn.value.trim()) return;
       const v = numeric(f) ? parseNum(valIn.value, f.format) : valIn.value.trim();
-      if (v == null) { valIn.setCustomValidity("Not a number"); valIn.reportValidity(); return; }
+      if (v == null) { valIn.setCustomValidity(T("explorer.notNumber")); valIn.reportValidity(); return; }
       valIn.setCustomValidity("");
       st.filters.push({ key: f.key, op: ops.value, value: v });
       valIn.value = "";
@@ -202,7 +197,7 @@ export async function mount(ctx) {
     presets.className = "adv-presets";
     // population presets sized for this map: municipalities of 10 and 50 thousand (147 and 7 of 842), cities of 20 and
     // 100 thousand (42 and 19 of 52); none for the nine provinces
-    const P = ({ counties: [1e4, 5e4], metros: [2e4, 1e5] }[st.level] || []).map((v) => ["population", "≥", v, `${compact(v)}+ people`]);
+    const P = ({ counties: [1e4, 5e4], metros: [2e4, 1e5] }[st.level] || []).map((v) => ["population", "≥", v, T("kit.atLeastResidents", { v: compact(v) })]);
     presets.innerHTML = P.map((p, i) => `<button type="button" class="adv-mini" data-preset="${i}">${esc(p[3])}</button>`).join("");
     presets.addEventListener("click", (e) => {
       const i = e.target.closest("[data-preset]")?.dataset.preset;
@@ -218,9 +213,9 @@ export async function mount(ctx) {
   function renderChips() {
     chipsRow.innerHTML = st.filters.map((f, i) => {
       const fd = L().field(f.key);
-      const txt = `${fd?.label || f.key} ${f.op} ${numeric(fd) ? fmtShort(fd.format, f.value) : f.value}`;
-      return `<span class="adv-fchip">${esc(txt)}<button type="button" data-rm="${i}" aria-label="Remove filter ${esc(txt)}">✕</button></span>`;
-    }).join("") + (st.filters.length > 1 ? `<button type="button" class="adv-mini" data-rm="all">Clear all</button>` : "") + (st.filters.length && filterHighlight() ? frameBtn() : "");
+      const txt = `${fd?.label || f.key} ${opLabel(f.op)} ${numeric(fd) ? fmtShort(fd.format, f.value) : f.value}`;
+      return `<span class="adv-fchip">${esc(txt)}<button type="button" data-rm="${i}" aria-label="${esc(T("explorer.removeFilter", { f: txt }))}">✕</button></span>`;
+    }).join("") + (st.filters.length > 1 ? `<button type="button" class="adv-mini" data-rm="all">${esc(T("explorer.clearAll"))}</button>` : "") + (st.filters.length && filterHighlight() ? frameBtn() : "");
   }
   chipsRow.addEventListener("click", (e) => {
     const i = e.target.closest("[data-rm]")?.dataset.rm;
@@ -236,13 +231,13 @@ export async function mount(ctx) {
     const sortKey = keys.includes("population") ? "population" : keys[0] || "name";
     const maxOf = (k) => { const e = extent(lv.rows.map((r) => val(r, k))); return e ? Math.max(Math.abs(e[0]), Math.abs(e[1])) : 1; };
     const cols = [
-      { key: "name", label: lv.field("name")?.label || "Name", align: "l", width: "minmax(92px,1.7fr)", value: (r) => r.name, html: (r) => `${esc(r.name)}${st.level !== "states" && r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}` },
+      { key: "name", label: lv.field("name")?.label || T("explorer.name"), align: "l", width: "minmax(92px,1.7fr)", value: (r) => r.name, html: (r) => `${esc(r.name)}${st.level !== "states" && r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}` },
       ...keys.map((k, j) => {
         const f = lv.field(k);
         // (fork) on a phone-width table only the first two number columns stay, so no number is cut
         const nth = keys.slice(0, j).filter((x) => numeric(lv.field(x))).length;
-        const title = `${f.label}${f.unit ? ` (${f.unit})` : ""}. Click to sort.`;
-        const short = SHORT[k] || (k.startsWith("y_") ? esc(f.label.replace(/ workers$/, "")) : null);
+        const title = f.unit ? T("explorer.headerTitleUnit", { label: f.label, unit: f.unit }) : T("explorer.headerTitle", { label: f.label });
+        const short = SHORT[k] ? esc(SHORT[k]) : null;
         // The name column already carries the state as a suffix, so a state column goes first when space is short.
         const isState = k === "state" || k === "states";
         return numeric(f)
@@ -252,8 +247,8 @@ export async function mount(ctx) {
     ];
     if (!table) {
       table = createTable(tableHost, {
-        caption: `${lv.label} table`, columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
-        search: `Search ${lv.label.toLowerCase()}`,
+        caption: T("explorer.tableCaption", { level: lv.label }), columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
+        search: T({ states: "explorer.searchStates", metros: "explorer.searchMetros", counties: "explorer.searchCounties" }[st.level] || "explorer.searchMetros"),
         onHover: (r) => { link.hover(r ? rowsHighlight(L(), [r]) : null); scatter.setHot(r ? r.key : null); },
         onClick: (r) => L().focus(r),
       });
@@ -273,13 +268,13 @@ export async function mount(ctx) {
       label, value: xy[key], options: fieldOpts(none, key !== "c"),
       onChange: (v) => { xy[key] = v; if (key === "x" || key === "y") delete xy[`log${key}`]; persist(); drawScatter(); },
     });
-    mk("x", "X", false);
-    mk("y", "Y", false);
-    mk("s", "Size", true);
-    mk("c", "Colour", true);
+    mk("x", T("explorer.x"), false);
+    mk("y", T("explorer.y"), false);
+    mk("s", T("explorer.size"), true);
+    mk("c", T("explorer.colour"), true);
     const logs = document.createElement("span");
     logs.className = "adv-logs";
-    logs.innerHTML = `<label class="adv-check"><input type="checkbox" data-log="x"> log X</label><label class="adv-check"><input type="checkbox" data-log="y"> log Y</label>`;
+    logs.innerHTML = `<label class="adv-check"><input type="checkbox" data-log="x"> ${esc(T("explorer.logX"))}</label><label class="adv-check"><input type="checkbox" data-log="y"> ${esc(T("explorer.logY"))}</label>`;
     axes.appendChild(logs);
     logs.addEventListener("change", (e) => {
       const a = e.target.dataset.log;
@@ -320,7 +315,7 @@ export async function mount(ctx) {
         const m = new Map(cats.map((c, i) => [c, pal[i]]));
         color = (c) => m.get(c) || "#8b8070";
         const more = new Set(rows.map((r) => val(r, fc.key))).size > cats.length;
-        legendEl.innerHTML = swatchLegend([...cats.map((c) => ({ label: c ?? "–", color: m.get(c) })), ...(more ? [{ label: "others", color: "#8b8070" }] : [])], fc.label);
+        legendEl.innerHTML = swatchLegend([...cats.map((c) => ({ label: c ?? "–", color: m.get(c) })), ...(more ? [{ label: T("kit.others"), color: "#8b8070" }] : [])], fc.label);
       }
     }
     const big = [...rows].sort((a, b) => (val(b, "population") || 0) - (val(a, "population") || 0)).slice(0, st.level === "states" ? 10 : 6).map((r) => r.key);
@@ -346,18 +341,18 @@ export async function mount(ctx) {
       b.className = "adv-lensbtn";
       const on = app.state.lens?.id === lens.id;
       b.setAttribute("aria-pressed", String(on));
-      b.textContent = on ? `Showing the ${lens.name} lens` : `Show ${f.label} on the map as a lens`;
+      b.textContent = on ? T("explorer.lensShowing", { name: lens.name }) : T("explorer.lensShow", { label: f.label });
       b.addEventListener("click", () => { app.setLens(app.state.lens?.id === lens.id ? null : lens.id); drawScatter(); });
       lensRow.appendChild(b);
     }
-    if (!lensFields.length) lensRow.innerHTML = `<span class="adv-note">No map lens for these columns: hover and brush to see places on the map.</span>`;
+    if (!lensFields.length) lensRow.innerHTML = `<span class="adv-note">${esc(T("explorer.noLens"))}</span>`;
     fieldInfo.innerHTML = [fx, fy, fs, fc].filter((f, i, a) => f && a.indexOf(f) === i).map((f) => `<p><b>${esc(f.label)}</b>${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ""}: ${esc(f.description || "")}</p>`).join("");
     const srcIds = [fx, fy, fs, fc].filter(Boolean).map((f) => f.source).filter(Boolean);
     // Sources of the columns shown, and only the caveats that hold for this level (from the data, no fixed US list).
     srcEl.innerHTML = sourcesHtml(data, [...srcIds, L().field("population")?.source].filter(Boolean), [
-      ...(st.level !== "counties" && data.app.data.counties?.aggregates ? ["City and province columns from the municipality table are sums of numerators and denominators over the member municipalities, not means of ratios."] : []),
+      ...(st.level !== "counties" && data.app.data.counties?.aggregates ? [esc(T("explorer.caveatAgg"))] : []),
       `${esc(data.vintage)}; ${esc(data.countyVintage)}.`,
-      ...(st.level === "counties" && data.countiesOffMap ? [`${int(data.countiesOffMap)} small municipalities are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
+      ...(st.level === "counties" && data.countiesOffMap ? [esc(T("explorer.caveatOffMap", { n: data.countiesOffMap }))] : []),
     ]);
   }
 
@@ -366,8 +361,8 @@ export async function mount(ctx) {
     const sel = st.sel ? lv.rows.filter((r) => st.sel.has(r.key)) : [];
     link.base(sel.length ? rowsHighlight(lv, sel, { dim: true }) : filterHighlight(), { frame: sel.length > 1 || (!sel.length && st.filters.length > 0) });
     table?.setSelected(st.sel);
-    selRow.innerHTML = st.sel ? `<span class="adv-fchip">${int(st.sel.size)} selected on the chart<button type="button" data-clear-sel aria-label="Clear the selection">✕</button></span>${frameBtn()}
-      <label class="adv-check"><input type="checkbox" data-only${st.onlySel ? " checked" : ""}> Only show the selection</label>` : `<span class="adv-note">Tip: drag across the chart below to select a group.</span>`;
+    selRow.innerHTML = st.sel ? `<span class="adv-fchip">${esc(T("explorer.selected", { n: st.sel.size }))}<button type="button" data-clear-sel aria-label="${esc(T("explorer.clearSel"))}">✕</button></span>${frameBtn()}
+      <label class="adv-check"><input type="checkbox" data-only${st.onlySel ? " checked" : ""}> ${esc(T("explorer.onlySel"))}</label>` : `<span class="adv-note">${esc(T("explorer.tip"))}</span>`;
     refreshRows();
     updateSummary();
   }
@@ -391,7 +386,7 @@ export async function mount(ctx) {
   function updateSummary() {
     const rows = filtered();
     const pop = rows.reduce((a, r) => a + (val(r, "population") || 0), 0);
-    summary.innerHTML = `<b>${int(rows.length)}</b> of ${int(L().rows.length)} ${esc(L().label.toLowerCase())} · ${count3(pop)} people${st.sel ? ` · <b>${int(st.sel.size)}</b> selected` : ""}`;
+    summary.innerHTML = T(st.sel ? "explorer.summarySelHtml" : "explorer.summaryHtml", { n: rows.length, total: L().rows.length, level: L().noun, pop: count3(pop), sel: st.sel?.size ?? 0 });
   }
   function refresh() {
     renderChips();

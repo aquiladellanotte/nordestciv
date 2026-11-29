@@ -1,5 +1,7 @@
 // Static map layers for the map art, as factories over a model (model.js) and a switch state, so the app
-// (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing.
+// (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing. Forts, restricted ground and
+// trade routes stay for the gallery's made-up data: this map has no military.json or trade.json and index.js gives
+// them no switch, so they never draw in the app.
 //
 //   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, military, wonders, trade} (booleans, read live)
 //
@@ -12,6 +14,8 @@ import { drawRoads, drawRail, drawPort, drawAirport, drawTradeRoutes, hitRoute, 
 import { drawFort, drawRestricted, drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
 import { visibleSites, siteSize, hitSites } from "./model.js";
 import { esc } from "../../format.js";
+import { t } from "../../strings.js";
+import { showHtmlTooltip, hideTooltip } from "../../ui/tooltip.js";
 
 const inVp = (it, vp, padKm) => it.x > vp.x0 - padKm && it.x < vp.x1 + padKm && it.y > vp.y0 - padKm && it.y < vp.y1 + padKm;
 
@@ -34,9 +38,26 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   const moved = (it, html) => {
     if (!html || !it.nudged || typeof html !== "string") return html;
     const city = m.w.cityByCell.get(it.cell);
-    const where = city ? `${esc(city.name)}'s city hex` : "a city hex";
-    return `${html}<br><span class="muted">Drawn on the next hex so it stays visible; its true location falls in ${where}.</span>`;
+    const note = city ? t("layers.moved", { city: city.name }) : t("layers.movedNoCity");
+    return `${html}<br><span class="muted">${esc(note)}</span>`;
   };
+  // Touch screens have no hover: a tap on a port, an airport or a wonder shows its tooltip where the finger is (and
+  // takes the tap; the next tap anywhere hides it). Roads and rail keep taps for the map below them.
+  const tapTip = (layer) => (item, ev) => {
+    if (!ev || ev.pointerType === "mouse") return false;
+    const html = layer.tooltip(item);
+    if (!html) return false;
+    showHtmlTooltip(ev.x, Math.max(ev.y - 120, 60), html);
+    tapShown = true;
+    return true;
+  };
+  // A finger pan or pinch moves the map under a tapped tooltip: it goes.
+  let tapShown = false;
+  app?.on?.("camera", () => {
+    if (!tapShown) return;
+    tapShown = false;
+    hideTooltip();
+  });
   const ver = () => `v${m.version}`;
   const grid = () => m.w.grid;
   // While a lens colours the map, roads and rail fade so the data stays readable.
@@ -118,6 +139,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     hit: (x, y, Rpx) => hitSites(hubs.list(Rpx), x, y, Rpx, grid()),
     tooltip: (it) => moved(it, (it.kind === "port" ? tips.port?.(it.data, m) : tips.airport?.(it.data, m)) ?? null),
   };
+  hubs.click = tapTip(hubs);
   const forts = {
     id: "forts", z: 66, minRpx: 8,
     visible: () => !!on.military && m.installations.length > 0,
@@ -146,6 +168,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     hit: (x, y, Rpx) => hitSites(wonders.list(Rpx), x, y, Rpx, grid()),
     tooltip: (it) => moved(it, tips.wonder?.(it.data, m) ?? null),
   };
+  wonders.click = tapTip(wonders);
   const trade = {
     id: "trade", z: 85, minRpx: 2,
     visible: () => !!on.trade && m.routes.length > 0,
@@ -223,6 +246,18 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     }
     const scale = Math.min(1.2, 0.85 + o.Rpx / 200);
     const g = m.w.grid;
+    // The site glyphs themselves (wonders, ports, airports drawn at this zoom): a plate must not cover another site's
+    // icon (on a hex holding three, as San Marco in Venice, the third plate would sit on its neighbour's glyph).
+    // A plate may touch its own glyph, which it hangs from.
+    const icons = [];
+    const glyphs = [...list, ...(on.hubs ? hubs.list(o.Rpx) : [])];
+    for (const it of glyphs) {
+      if (!inVp(it, vp, 0)) continue;
+      const [sx, sy] = o.toScreen(it.x, it.y);
+      const half = siteSize(it, o.Rpx) * 0.42;
+      icons.push({ it, box: [sx - half, sy - half * 1.1, sx + half, sy + half * 0.9] });
+    }
+    const hits = (box, p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3];
     for (const it of list) {
       if (!inVp(it, vp, 0)) continue;
       if (busy.size && (busy.has(it.drawCell) || busy.has(g.cellAt(it.x, it.y)))) continue;
@@ -231,9 +266,18 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       const text = it.data.short || it.data.name || "";
       if (!text) continue;
       const kind = it.kind === "fort" ? "fort" : it.wkind;
-      const y = sy + size * 0.42;
-      const box = drawPlaque(ctx, text, sx, y, { kind, scale, measureOnly: true });
-      if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
+      // Under the glyph; if that spot is taken, over it.
+      const below = sy + size * 0.42;
+      const above = sy - size * 0.5 - 16 * scale;
+      let y = null, box = null;
+      for (const yy of [below, above]) {
+        const bx = drawPlaque(ctx, text, sx, yy, { kind, scale, measureOnly: true });
+        if (placed.some((p) => hits(bx, p)) || icons.some((ic) => ic.it !== it && hits(bx, ic.box))) continue;
+        y = yy;
+        box = bx;
+        break;
+      }
+      if (box == null) continue;
       placed.push(box);
       drawPlaque(ctx, text, sx, y, { kind, scale });
     }

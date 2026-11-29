@@ -10,18 +10,18 @@ import { buildData } from "./core/data.js";
 import { createLinker, createBubbles, createMapTip } from "./core/link.js";
 import { emblem } from "./core/emblems.js";
 import { frameNation } from "./core/frame.js";
-import { esc, el } from "./core/util.js";
+import { esc, el, T } from "./core/util.js";
 import { icon } from "../../ui/icon.js";
 
 // (fork) Version 1 keeps the advisors whose figures come from this map's data: Economy, People, Land, Energy and the
 // Explorer. The original's Commerce, Culture, Military, Prosperity and Knowledge advisors were built on US sources
 // (freight flows, religion and wellbeing, defense, housing, degrees) and are removed; a link to one opens the council.
 export const ADVISORS = [
-  { id: "economy", name: "Economy", role: "Treasurer", color: "#c9a43a", dark: "#3a2c08", blurb: "Who makes what: value added, the cities that lead it and what each specialises in.", load: () => import("./views/economy.js") },
-  { id: "energy", name: "Energy & Resources", role: "Minister of Power", color: "#d98a2b", dark: "#3a1f08", blurb: "The large power plants on the map and what they run on.", load: () => import("./views/energy.js") },
-  { id: "people", name: "People", role: "Keeper of the Census", color: "#c46a4f", dark: "#3a140c", blurb: "Where people live, where they are moving and how old they are.", load: () => import("./views/people.js") },
-  { id: "land", name: "Land", role: "Surveyor General", color: "#6e9a3c", dark: "#18280a", blurb: "Forest, meadows, farmland, rock and town: what covers the land.", load: () => import("./views/land.js") },
-  { id: "explorer", name: "Explorer", role: "Cartographer", color: "#9a7bc9", dark: "#1e1236", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
+  { id: "economy", name: T("names.economy"), role: T("roles.economy"), color: "#c9a43a", dark: "#3a2c08", blurb: T("blurbs.economy"), load: () => import("./views/economy.js") },
+  { id: "energy", name: T("names.energy"), role: T("roles.energy"), color: "#d98a2b", dark: "#3a1f08", blurb: T("blurbs.energy"), load: () => import("./views/energy.js") },
+  { id: "people", name: T("names.people"), role: T("roles.people"), color: "#c46a4f", dark: "#3a140c", blurb: T("blurbs.people"), load: () => import("./views/people.js") },
+  { id: "land", name: T("names.land"), role: T("roles.land"), color: "#6e9a3c", dark: "#18280a", blurb: T("blurbs.land"), load: () => import("./views/land.js") },
+  { id: "explorer", name: T("names.explorer"), role: T("roles.explorer"), color: "#9a7bc9", dark: "#1e1236", blurb: T("blurbs.explorer"), load: () => import("./views/explorer.js") },
 ];
 // The data files each advisor is built on. An advisor whose files have all loaded as missing (null) is left out of
 // the council and the tab strip until they exist. (resources.json is a core file: it is never requested from here.)
@@ -30,9 +30,9 @@ const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
 const COUNCIL = (() => {
   const g = [
-    { label: "Wealth and work", ids: ["economy", "energy"] },
-    { label: "People and land", ids: ["people", "land"] },
-    { label: "Your own questions", ids: ["explorer"] },
+    { label: T("shell.groupWealth"), ids: ["economy", "energy"] },
+    { label: T("shell.groupPeople"), ids: ["people", "land"] },
+    { label: T("shell.groupOwn"), ids: ["explorer"] },
   ];
   const listed = new Set(g.flatMap((x) => x.ids));
   g[g.length - 1].ids.push(...ADVISORS.filter((a) => !listed.has(a.id)).map((a) => a.id));
@@ -81,18 +81,18 @@ export function install(app) {
 
   // --- top-bar button ---------------------------------------------------------------------------------------------
   const btn = app.ui.addTopButton({
-    id: "btn-advisors", icon: "g-people", label: "Advisors", title: "Advisors: explore the data behind the map",
+    id: "btn-advisors", icon: "g-people", label: T("shell.button"), title: T("shell.buttonTitle"),
     onClick: () => (app.mode === "advisor" ? app.setMode(null) : app.setMode("advisor", { id: lastId })),
   });
   if (btn) {
-    btn.innerHTML = `<svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.5 3 7v2h18V7z" fill="currentColor"/><path d="M5 10.5h2.6v7H5zM10.7 10.5h2.6v7h-2.6zM16.4 10.5H19v7h-2.6zM3.5 19h17v2.5h-17z" fill="currentColor"/></svg><span class="lbl">Advisors</span>`;
+    btn.innerHTML = `<svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.5 3 7v2h18V7z" fill="currentColor"/><path d="M5 10.5h2.6v7H5zM10.7 10.5h2.6v7h-2.6zM16.4 10.5H19v7h-2.6zM3.5 19h17v2.5h-17z" fill="currentColor"/></svg><span class="lbl">${esc(T("shell.button"))}</span>`;
     btn.setAttribute("aria-pressed", "false");
   }
   app.on("mode", ({ name }) => btn?.setAttribute("aria-pressed", String(name === "advisor")));
 
   // --- dock shell -------------------------------------------------------------------------------------------------
   function shell() {
-    dock = app.ui.dock("left", { width: dockW(), label: "Advisors" });
+    dock = app.ui.dock("left", { width: dockW(), label: T("shell.dock") });
     if (dock.querySelector(".adv-root")) return dock.querySelector(".adv-root");
     dock.innerHTML = "";
     dock.classList.add("adv-dock");
@@ -100,9 +100,9 @@ export function install(app) {
     root.innerHTML = `
       <div class="adv-grip" aria-hidden="true"></div>
       <header class="adv-head">
-        <button type="button" class="adv-council-btn" data-adv="council" title="All advisors">${icon("g-people", "👥", { size: 14 })}<span>Council</span></button>
-        <nav class="adv-tabs" role="tablist" aria-label="Advisors">${ADVISORS.map((a) => `<button type="button" role="tab" data-adv="${a.id}" aria-selected="false" title="${esc(`${a.name}: ${a.role}`)}" style="--adv:${a.color}">${emblem(a, 30)}<span class="sr-only">${esc(a.name)}</span></button>`).join("")}</nav>
-        <button type="button" class="icon-btn adv-close" aria-label="Close the advisors (Esc)" title="Close (Esc)">${icon("close", "✕", { size: 12 })}</button>
+        <button type="button" class="adv-council-btn" data-adv="council" title="${esc(T("shell.councilTitle"))}">${icon("g-people", "👥", { size: 14 })}<span>${esc(T("shell.council"))}</span></button>
+        <nav class="adv-tabs" role="tablist" aria-label="${esc(T("shell.tabs"))}">${ADVISORS.map((a) => `<button type="button" role="tab" data-adv="${a.id}" aria-selected="false" title="${esc(T("shell.tabTitle", { name: a.name, role: a.role }))}" style="--adv:${a.color}">${emblem(a, 30)}<span class="sr-only">${esc(a.name)}</span></button>`).join("")}</nav>
+        <button type="button" class="icon-btn adv-close" aria-label="${esc(T("shell.closeAria"))}" title="${esc(T("shell.closeTitle"))}">${icon("close", "✕", { size: 12 })}</button>
       </header>
       <div class="adv-main" tabindex="-1"></div>`;
     dock.appendChild(root);
@@ -179,13 +179,13 @@ export function install(app) {
       main.querySelectorAll(".adv-card").forEach((c) => c.addEventListener("click", () => switchTo(c.dataset.adv)));
       return;
     }
-    main.innerHTML = `${titleHtml(adv)}<div class="adv-body"><div class="adv-loading">The ${esc(adv.role.toLowerCase())} is gathering the figures…</div></div>`;
+    main.innerHTML = `${titleHtml(adv)}<div class="adv-body"><div class="adv-loading">${esc(T("shell.loading"))}</div></div>`;
     let mod;
     try {
       [mod] = await Promise.all([adv.load(), ensureData()]);
     } catch (err) {
       console.error(err);
-      if (my === token) main.querySelector(".adv-body").innerHTML = `<p class="adv-empty pad">This advisor could not load (${esc(err.message || err)}).</p>`;
+      if (my === token) main.querySelector(".adv-body").innerHTML = `<p class="adv-empty pad">${esc(T("shell.loadError", { message: err.message || String(err) }))}</p>`;
       return;
     }
     if (my !== token || app.mode !== "advisor") return;
@@ -233,7 +233,7 @@ export function install(app) {
       a.api = (await mod.mount(ctx)) || {};
     } catch (err) {
       console.error(`advisor "${adv.id}" failed`, err);
-      body.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">Something went wrong drawing this advisor.</p>`);
+      body.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${esc(T("shell.mountError"))}</p>`);
       a.api = {};
     }
     loading?.remove();
@@ -259,11 +259,11 @@ export function install(app) {
   }
 
   function councilHtml() {
-    return `<div class="adv-title council"><div class="adv-titles"><div class="adv-kind">Your council</div><h2>Advisors</h2>
-      <p>Each advisor opens a dashboard on one part of the real economy. Hover anything to see it on the map; hover the map to find it in the charts; click to drill in.</p></div></div>
+    return `<div class="adv-title council"><div class="adv-titles"><div class="adv-kind">${esc(T("shell.councilKind"))}</div><h2>${esc(T("shell.councilHeading"))}</h2>
+      <p>${esc(T("shell.councilIntro"))}</p></div></div>
       ${COUNCIL.map((g) => ({ ...g, list: g.ids.map((id) => byId.get(id)).filter((a) => a && available(a)) })).filter((g) => g.list.length).map((g) => `<h4 class="adv-council-h">${esc(g.label)}</h4><div class="adv-council">${g.list.map((a) => `<button type="button" class="adv-card" data-adv="${a.id}" style="--adv:${a.color}">
         ${emblem(a, 48)}<span class="t"><span class="r">${esc(a.role)}</span><b>${esc(a.name)}</b><span class="d">${esc(a.blurb)}</span></span></button>`).join("")}</div>`).join("")}
-      <p class="adv-note pad">All figures are public data from the ${(app.data.sources || []).length} sources listed in the Almanac. Each dashboard lists its sources and caveats at the bottom.</p>`;
+      <p class="adv-note pad">${esc(T("shell.councilNote", { n: (app.data.sources || []).length }))}</p>`;
   }
 
   // --- map → dashboard --------------------------------------------------------------------------------------------

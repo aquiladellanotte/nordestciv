@@ -2,7 +2,7 @@
 // Formats follow lenses.json / counties.json: int | usd | pct (0..1 fraction) | float | minutes | years | km2 | text,
 // plus a few of our own: money (compact $), signed (signed %), lq (×1.23), mw, count, ratio (×4.2).
 import { compact, dec, dollars, int, money, pct } from "../../../format.js";
-import { fin } from "./util.js";
+import { fin, T } from "./util.js";
 
 export { compact, dollars, int, money, pct };
 
@@ -33,8 +33,8 @@ export function fmtValue(format, v, unit) {
     case "signed": return signedPct(v);
     case "lq": return `×${dec(v, 2)}`;
     case "ratio": return `×${dec(v, 1)}`;
-    case "minutes": return `${dec(v, 1)} min`;
-    case "years": return `${dec(v, 1)} yrs`;
+    case "minutes": return T("kit.minutes", { v: dec(v, 1) });
+    case "years": return T("kit.years", { v: dec(v, 1) });
     case "km2": return `${int(v)} km²`;
     case "mw": return mw(v);
     case "float": return Math.abs(v) >= 100 ? int(v) : Math.abs(v) >= 10 ? dec(v, 1) : dec(v, 2);

@@ -1,5 +1,10 @@
 // Small shared helpers for the advisor kit: numbers, scales, colour ramps, DOM.
 export { esc } from "../../../format.js";
+import { t, raw } from "../../../strings.js";
+export { raw };
+
+/** The advisors' texts: T("economy.title") reads strings.js `advisors.economy.title` (see its header). */
+export const T = (key, params) => t(`advisors.${key}`, params);
 
 export const fin = Number.isFinite;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

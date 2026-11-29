@@ -229,9 +229,9 @@ export async function install(app) {
       <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${esc(t("common.hexes", { n }))}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${esc(t("cityView.legend.key"))}">i</button></div>
       <div class="cv-ml-sch" data-dist>${icon("layers", "▦", { size: 11 })}${esc(t("cityView.legend.schematic"))}</div>
       <div class="cv-ml-body" id="cv-ml-body">
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>${esc(t("cityView.legend.residents"))} <small>(${esc(t(m.residentsCounted ? "cityView.legend.residentsCensus" : "cityView.legend.residentsEstimate"))})</small></div>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span><span>${esc(t("cityView.legend.residents"))} <small>(${esc(t(m.residentsCounted ? "cityView.legend.residentsCensus" : "cityView.legend.residentsEstimate"))})</small></span></div>
         <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>${esc(t("cityView.legend.land"))}</div>
-        <div class="cv-ml-r" data-dist><span class="cv-ml-hex" aria-hidden="true"></span>${esc(t("cityView.legend.districts"))} <small>(${esc(t("cityView.legend.districtsSource"))})</small></div>
+        <div class="cv-ml-r" data-dist><span class="cv-ml-hex" aria-hidden="true"></span><span>${esc(t("cityView.legend.districts"))} <small>(${esc(t("cityView.legend.districtsSource"))})</small></span></div>
         <p class="cv-ml-n" data-dist>${esc(t("cityView.legend.districtsNote"))}</p>
       </div>`;
     // The district lines only once districts.json is known to exist (it loads with the City View).

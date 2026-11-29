@@ -11,7 +11,7 @@
 //   labels: [key]                                   points to label with their name
 //   height = 300, ariaLabel
 //   onHover(point|null), onClick(point), onBrush(Set<key>|null)
-import { esc, fin, clamp, scale, ticks, logTicks, pad, extent, sizeCanvas, onWidth } from "./util.js";
+import { esc, fin, clamp, scale, ticks, logTicks, pad, extent, sizeCanvas, onWidth, T } from "./util.js";
 import { int } from "./fmt.js";
 
 const M = { l: 52, r: 12, t: 10, b: 38 };
@@ -56,8 +56,8 @@ export function createScatter(host, opts) {
       r: o.size ? rmin + (rmax - rmin) * Math.sqrt(clamp((fin(p.s) ? p.s : 0) / smax, 0, 1)) : o.radius || 3,
     })).sort((a, b) => b.r - a.r);
     root._count = valid.length;
-    cv.setAttribute("aria-label", o.ariaLabel || `Scatter plot of ${valid.length} points: ${o.y?.label || "y"} against ${o.x?.label || "x"}`);
-    hint.textContent = o.brush === false ? "" : `${int(valid.length)} points · drag to select`;
+    cv.setAttribute("aria-label", o.ariaLabel || T("kit.scatterAria", { n: valid.length, y: o.y?.label || "Y", x: o.x?.label || "X" }));
+    hint.textContent = o.brush === false ? "" : T("kit.scatterHint", { n: valid.length });
     draw();
   }
 
@@ -96,11 +96,11 @@ export function createScatter(host, opts) {
     c.fillStyle = "rgba(236,208,142,.9)";
     c.font = "11px 'Palatino Linotype', Palatino, Georgia, serif";
     c.textAlign = "center";
-    c.fillText(`${o.x?.label || ""}${sx.log ? " (log)" : ""}`, (M.l + W - M.r) / 2, H - 9);
+    c.fillText(sx.log ? T("kit.logAxis", { label: o.x?.label || "" }) : o.x?.label || "", (M.l + W - M.r) / 2, H - 9);
     c.save();
     c.translate(11, (M.t + H - M.b) / 2);
     c.rotate(-Math.PI / 2);
-    c.fillText(`${o.y?.label || ""}${sy.log ? " (log)" : ""}`, 0, 0);
+    c.fillText(sy.log ? T("kit.logAxis", { label: o.y?.label || "" }) : o.y?.label || "", 0, 0);
     c.restore();
     // reference lines
     c.save();
@@ -259,10 +259,10 @@ export function createScatter(host, opts) {
     const p = q.p;
     const rows = [
       `<b>${esc(p.title || p.row?.full || p.label || p.key)}</b>${p.sub ? ` <span class="sub">${esc(p.sub)}</span>` : ""}`,
-      `${esc(o.x?.label || "x")}: <b>${esc((o.x?.fmt || String)(p.x))}</b>`,
-      `${esc(o.y?.label || "y")}: <b>${esc((o.y?.fmt || String)(p.y))}</b>`,
+      `${esc(o.x?.label || "X")}: <b>${esc((o.x?.fmt || String)(p.x))}</b>`,
+      `${esc(o.y?.label || "Y")}: <b>${esc((o.y?.fmt || String)(p.y))}</b>`,
     ];
-    if (o.size && fin(p.s)) rows.push(`${esc(o.size.label || "size")}: <b>${esc((o.size.fmt || String)(p.s))}</b>`);
+    if (o.size && fin(p.s)) rows.push(`${esc(o.size.label || T("kit.size"))}: <b>${esc((o.size.fmt || String)(p.s))}</b>`);
     if (o.colorLabel && p.c != null && !o.colorIsSame) rows.push(`${esc(o.colorLabel)}: <b>${esc((o.colorFmt || String)(p.c))}</b>`);
     if (p.extra) rows.push(esc(p.extra));
     tip.innerHTML = rows.join("<br>");

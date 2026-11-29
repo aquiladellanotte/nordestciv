@@ -1,47 +1,51 @@
-// Map-art extension: tile improvements (Interstates and major highways, railroads, ports, airports),
-// military forts and restricted ground, wonders and protected land, and freight trade routes, each as a static layer
-// drawn into the cached map (nothing animates; an idle map draws no frames), with a switch in the "Map" menu.
+// Map-art extension: tile improvements (motorways, main railway lines, ports, airports) and wonders with their
+// protected land, each as a static layer drawn into the cached map (nothing animates; an idle map draws no frames),
+// with a switch in the «Mappa» menu. Texts: strings.js `layers`.
 //
-// Data: infrastructure.json, military.json, wonders.json and trade.json (loaded eagerly by main.js right after the
-// first frame; app.loadData returns the same promise). A missing file (null) leaves its layers off and their switches
-// harmless. Defaults: roads, rail, ports & airports, military and wonders on (roads, rail and hubs only from the region
-// view in: see each layer's minRpx), trade routes off.
+// Data: infrastructure.json and wonders.json (loaded eagerly by main.js right after the first frame; app.loadData
+// returns the same promise). A missing file (null) leaves its layers off and adds no switch. Defaults: all on (roads,
+// rail and hubs only from the region view in: see each layer's minRpx). The original's military forts and freight
+// trade routes have no data in this map (no military.json or trade.json, and none is planned): they get no switch, so
+// their layers in layers.js never draw here (the dev gallery still draws them on made-up data).
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
+import { t } from "../../strings.js";
 
 // file: the data file a switch draws; the switch appears only once that file has loaded (a missing file, null, adds
-// no switch, so the Map menu never offers one that draws nothing).
+// no switch, so the menu never offers one that draws nothing). label / title: strings.js layers.toggles.<id>.
 const TOGGLES = [
-  { id: "roads", label: "Roads", icon: "t-road", def: true, title: "Interstates and major highways (Natural Earth, as map art)", layers: ["roads"], file: "infrastructure" },
-  { id: "rail", label: "Railroads", icon: "t-rail", def: true, title: "Main and secondary rail lines (Natural Earth, as map art)", layers: ["rail"], file: "infrastructure" },
-  { id: "hubs", label: "Ports & airports", icon: "d-harbor", def: true, title: "USACE principal ports by tonnage, FAA primary and cargo airports", layers: ["hubs"], file: "infrastructure" },
-  { id: "military", label: "Military", icon: "m-army", def: true, title: "DoD installations as forts, the largest ranges as restricted ground", layers: ["forts", "restricted", "plates"], file: "military" },
-  { id: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited parks, top research universities and curated landmarks", layers: ["wonders", "protected", "plates"], file: "wonders" },
-  { id: "trade", label: "Trade routes", icon: "t-trade", def: false, title: "The 40 largest freight flows between states (FAF5 estimates)", layers: ["trade"], file: "trade" },
+  { id: "roads", icon: "t-road", def: true, layers: ["roads"], file: "infrastructure" },
+  { id: "rail", icon: "t-rail", def: true, layers: ["rail"], file: "infrastructure" },
+  { id: "hubs", icon: "d-harbor", def: true, layers: ["hubs"], file: "infrastructure" },
+  { id: "wonders", icon: "w-landmark", def: true, layers: ["wonders", "protected", "plates"], file: "wonders" },
 ];
+const FILES = ["infrastructure", "wonders"];
 
 export function install(app) {
   const model = createModel(app.w);
-  const on = Object.fromEntries(TOGGLES.map((t) => [t.id, t.def]));
+  const on = Object.fromEntries(TOGGLES.map((tg) => [tg.id, tg.def]));
   const layers = makeLayers(model, on, { tips, app });
   for (const l of layers) app.registerStaticLayer(l);
 
   model.sources = app.data.sources || []; // tooltips cite sources.json titles
-  // A switch's tooltip names the source the file itself gives (vintage), not the original's US sources.
-  const titleOf = (t, data) => {
+  // A switch's tooltip: what it draws and the source the file itself gives (vintage).
+  const labelOf = (tg) => t(`layers.toggles.${tg.id}.label`);
+  const titleOf = (tg, data) => {
     const v = data?.vintage;
-    if (!v || typeof v !== "object") return t.title;
-    const part = { roads: [v.roads], rail: [v.rail], hubs: [v.ports, v.airports], wonders: Object.values(v) }[t.id];
-    return part ? `${t.label}: ${part.filter(Boolean).join("; ")}${data.license && t.file === "infrastructure" && t.id !== "hubs" ? " (ODbL)" : ""}` : t.title;
+    const what = t(`layers.toggles.${tg.id}.title`);
+    if (!v || typeof v !== "object") return what;
+    const part = { roads: [v.roads], rail: [v.rail], hubs: [v.ports, v.airports], wonders: Object.values(v) }[tg.id];
+    const odbl = data.license && tg.file === "infrastructure" && tg.id !== "hubs";
+    return part ? t(odbl ? "layers.toggleTitleOdbl" : "layers.toggleTitle", { what, sources: [...new Set(part.filter(Boolean))].join("; ") }) : what;
   };
   const addToggles = (file, data) => {
-    for (const t of TOGGLES.filter((x) => x.file === file)) {
+    for (const tg of TOGGLES.filter((x) => x.file === file)) {
       app.ui.addMapToggle({
-        id: t.id, label: t.label, icon: t.icon, title: titleOf(t, data), default: t.def,
-        get: () => on[t.id],
+        id: tg.id, label: labelOf(tg), icon: tg.icon, title: titleOf(tg, data), default: tg.def,
+        get: () => on[tg.id],
         set: (v) => {
-          on[t.id] = !!v;
+          on[tg.id] = !!v;
           app.requestDraw();
         },
       });
@@ -53,7 +57,7 @@ export function install(app) {
     if (data) addToggles(name, data);
     app.requestDraw();
   };
-  for (const name of ["infrastructure", "military", "wonders", "trade"]) {
+  for (const name of FILES) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
   }

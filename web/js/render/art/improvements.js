@@ -16,7 +16,8 @@
 //   ROAD_MIN_RPX, MAJOR_MIN_RPX, RAIL2_MIN_RPX           zoom thresholds (hex radius in css px)
 //   portTier(port), drawPort(ctx, x, y, sizeKm, opts), drawAirport(ctx, x, y, sizeKm, opts)   (any transform)
 //   prepareRoutes(w, trade) → routes; drawTradeRoutes(ctx, routes, vp, o); hitRoute(routes, x, y, Rpx, s)
-//   MODE_STYLE                                          per FAF mode: colour, dash, marker kind, label
+//   MODE_STYLE                                          per FAF mode: colour, dash, marker kind (no labels: this map
+//                                                       has no trade data, so a route is never named on screen)
 //   routeArc(grid, cellA, cellB, bow) → arc               the trade-route arc geometry (for advisors drawing the same)
 //   drawTradeMarker(ctx, kind, x, y, sizePx)              the medallion marker (screen units)
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
@@ -481,15 +482,15 @@ function paintAirport(g, upx, tier) {
 // --- trade routes ---------------------------------------------------------------------------------------------------
 
 /** Per FAF mode: line colour (saturated, to read on any terrain over a parchment halo), dash pattern (in line widths;
- * null = solid), marker kind and a label. */
+ * null = solid) and marker kind. */
 export const MODE_STYLE = {
-  truck: { color: "#ee8a1e", dash: [2.4, 1.1], marker: "cart", label: "Truck" },
-  rail: { color: "#d2402f", dash: [3.2, 0.9], marker: "rail", label: "Rail" },
-  water: { color: "#1f8ad2", dash: [2.4, 1.1], marker: "boat", label: "Water" },
-  air: { color: "#18a99a", dash: [1.4, 1.2], marker: "plane", label: "Air" },
-  multiple: { color: "#9b4fd0", dash: [2.4, 1.1], marker: "cart", label: "Multiple modes" },
-  pipeline: { color: "#3a3430", dash: null, dots: "#f0a830", marker: "barrel", label: "Pipeline" },
-  other: { color: "#7d7466", dash: [1.6, 1.4], marker: "cart", label: "Other / unknown" },
+  truck: { color: "#ee8a1e", dash: [2.4, 1.1], marker: "cart" },
+  rail: { color: "#d2402f", dash: [3.2, 0.9], marker: "rail" },
+  water: { color: "#1f8ad2", dash: [2.4, 1.1], marker: "boat" },
+  air: { color: "#18a99a", dash: [1.4, 1.2], marker: "plane" },
+  multiple: { color: "#9b4fd0", dash: [2.4, 1.1], marker: "cart" },
+  pipeline: { color: "#3a3430", dash: null, dots: "#f0a830", marker: "barrel" },
+  other: { color: "#7d7466", dash: [1.6, 1.4], marker: "cart" },
 };
 
 export const TOP_ROUTES = 10; // drawn wider and fully opaque; the rest thinner and lighter

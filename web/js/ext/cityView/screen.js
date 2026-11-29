@@ -23,6 +23,7 @@ const TABS = [
   ["compare", "layers"],
 ];
 
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const signed = (g, d = 1) => (g == null ? "–" : `${g >= 0 ? "+" : "−"}${dec(Math.abs(g * 100), d)}%`);
 const rankCache = new WeakMap();
 function countOf(cities, key) {
@@ -177,7 +178,7 @@ export function countiesTable(m, data) {
       <span role="cell">${money(r[col.income])}</span></div>`).join("")}
     ${rows.length > show.length && m.w ? `<details class="cv-more"><summary>${esc(t("cityView.membersAll", { n: rows.length }))}</summary>${membersHtml(c, m.w)}</details>`
       : rows.length > show.length ? `<p class="muted cv-note">${esc(t("cityView.membersMore", { n: rows.length - show.length }))}</p>` : ""}
-    <p class="cv-note">${esc(t("cityView.membersNote", { income: field("income").label || "", vintage: data.vintage || "" }))}</p>
+    ${field("income").label ? `<p class="cv-note">${esc(t("cityView.membersNote", { income: lower(field("income").label), unit: field("income").unit || "", vintage: data.vintage || "" }))}</p>` : ""}
   </div>`;
 }
 
