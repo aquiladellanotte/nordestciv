@@ -420,7 +420,7 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
                  f"insediamenti, divisioni amministrative, montagne e altri oggetti geografici naturali, aree "
                  f"protette, eventi e opere d'arte (salvo che la stessa classe sia anche uno dei tipi ammessi: un "
                  f"convento è un edificio anche se Wikidata lo fa discendere dagli insediamenti) e sempre "
-                 "imprese, impianti sportivi e università. Al più {PER_HEX} per esagono; niente che sia già un sito UNESCO o la "
+                 f"imprese, impianti sportivi e università. Al più {PER_HEX} per esagono; niente che sia già un sito UNESCO o la "
                  "componente su cui sta la sua meraviglia. A parità di pagine, l'elemento Wikidata più vecchio (numero più "
                  "basso). "
                  + PLACE_TEXT + " " + NAME_TEXT},
