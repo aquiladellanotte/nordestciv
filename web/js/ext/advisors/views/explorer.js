@@ -32,7 +32,7 @@ const SHORT = {
   qcew_jobs: "Jobs (QCEW)", qcew_pay: "Pay (QCEW)", top_industry: "Top industry", top_lq: "Top LQ", cz_median_age: "Median age (1-yr)",
   cz_degree: "Degree (1-yr)", cz_specialist: "Top citizen", cz_drove_alone: "Drive alone", cz_transit: "Transit", cz_home: "Work from home",
   // (fork) this map's long column labels, with break points so the header fits a ~60 px column
-  productivity: "Valore ag&shy;giunto per ad&shy;detto", manufacturing: "Quota mani&shy;fattura", old_age: "Indice di vec&shy;chiaia",
+  productivity: "€ per ad&shy;detto", manufacturing: "Quota mani&shy;fattura", old_age: "Vec&shy;chiaia",
   income: "Reddito medio", growth: "Cre&shy;scita",
 };
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", "contains", "≠"] };
@@ -243,14 +243,16 @@ export async function mount(ctx) {
     const maxOf = (k) => { const e = extent(lv.rows.map((r) => val(r, k))); return e ? Math.max(Math.abs(e[0]), Math.abs(e[1])) : 1; };
     const cols = [
       { key: "name", label: lv.field("name")?.label || "Name", align: "l", width: "minmax(92px,1.7fr)", value: (r) => r.name, html: (r) => `${esc(r.name)}${st.level !== "states" && r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}` },
-      ...keys.map((k) => {
+      ...keys.map((k, j) => {
         const f = lv.field(k);
+        // (fork) on a phone-width table only the first two number columns stay, so no number is cut
+        const nth = keys.slice(0, j).filter((x) => numeric(lv.field(x))).length;
         const title = `${f.label}${f.unit ? ` (${f.unit})` : ""}. Click to sort.`;
         const short = SHORT[k] || (k.startsWith("y_") ? esc(f.label.replace(/ workers$/, "")) : null);
         // The name column already carries the state as a suffix, so a state column goes first when space is short.
         const isState = k === "state" || k === "states";
         return numeric(f)
-          ? { key: k, label: f.label, short, title, value: (r) => val(r, k), text: (r) => fmtCell(f.format, val(r, k), f.unit), tip: (r) => fmtF(f, val(r, k)), bar: k === sortKey ? { max: maxOf(k), color: "rgba(154,123,201,.32)" } : null }
+          ? { key: k, label: f.label, short, title, hideBelow: nth >= 2 ? 400 : 0, value: (r) => val(r, k), text: (r) => fmtCell(f.format, val(r, k), f.unit), tip: (r) => fmtF(f, val(r, k)), bar: k === sortKey ? { max: maxOf(k), color: "rgba(154,123,201,.32)" } : null }
           : { key: k, label: f.label, short, title, align: "l", width: isState ? "minmax(0,.55fr)" : "minmax(0,.8fr)", hideBelow: isState ? 480 : 0, value: (r) => val(r, k), text: (r) => val(r, k) ?? "–" };
       }),
     ];
