@@ -195,8 +195,9 @@ class SitesTest(unittest.TestCase):
                           "years": {"2025": {"tonnes": 6_000_000}}},
             "IT_0ITTRS": {"locode": "ITTRS", "name": "Trieste", "years": {"2025": {"tonnes": 60_000_000}}},
         }}
-        locode = {"ITVCE": {"name": "Venezia", "lon": 3.0, "lat": 3.0}, "ITCHI": {"name": "Chioggia", "lon": 3.0, "lat": 6.0},
-                  "ITGOA": {"name": "Genova", "lon": None, "lat": None}}
+        locode = {"ITVCE": {"item": "Q641", "name": "Venezia", "lon": 3.0, "lat": 3.0, "kind": "comune"},
+                  "ITCHI": {"item": "Q55416", "name": "Chioggia", "lon": 3.0, "lat": 6.0, "kind": "comune"},
+                  "ITGOA": {"item": "Q1", "name": "Genova", "lon": None, "lat": None, "kind": "port"}}
 
         class OnlyVenice(FakeLocator):
             def place(self, lon, lat, rings=None):
@@ -208,6 +209,7 @@ class SitesTest(unittest.TestCase):
         self.assertEqual([p["rank"] for p in ports], [3, 4])  # after Trieste and Genova; the aggregate is no port
         self.assertEqual(ports[0]["tons"], 28_000_000)
         self.assertEqual(ports[0]["unit"], "t")
+        self.assertEqual((ports[0]["wikidata"], ports[0]["position"]), ("Q641", "comune"))
         self.assertIn("IT_0ITGOA Genova", missing)
         self.assertIn("IT_0ITTRS Trieste", missing)
 

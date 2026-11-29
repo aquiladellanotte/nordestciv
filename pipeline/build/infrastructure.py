@@ -72,10 +72,13 @@ RULES = {
             "sui confini delle autostrade. Un livello solo: OpenStreetMap non dà il traffico, e le tratte segnate "
             "come alta velocità nelle due regioni sono poche.",
     "ports": "Ogni porto della tabella Eurostat mar_go_aa (porti principali, peso lordo delle merci movimentate) la "
-             "cui posizione UN/LOCODE cade in un esagono delle due regioni. Tonnellate dell'ultimo anno pubblicato "
-             "(Eurostat dà migliaia di tonnellate). La posizione UN/LOCODE è data al primo d'arco ed è indicativa: "
-             "Venezia cade nel centro storico, non a Porto Marghera. Il rango è la posizione tra i porti italiani "
-             "della tabella, per tonnellate.",
+             "cui posizione cade in un esagono delle due regioni. Tonnellate dell'ultimo anno pubblicato (Eurostat dà "
+             "migliaia di tonnellate). La posizione è quella dell'elemento Wikidata che porta il codice UN/LOCODE "
+             "contenuto nel codice Eurostat (proprietà P1937: IT_0ITVCE → ITVCE); se più elementi hanno lo stesso "
+             "codice vince un porto, poi un comune, poi il numero di elemento più basso. Per Venezia e Chioggia il "
+             "codice sta sul comune: la posizione è quella del comune ed è indicativa (Venezia cade nel centro "
+             "storico, non a Porto Marghera). Il rango è la posizione tra i porti italiani della tabella, per "
+             "tonnellate.",
     "airports": "Ogni aeroporto della tabella Eurostat avia_paoa la cui posizione (Wikidata, per codice ICAO) cade in "
                 "un esagono delle due regioni, ordinato per passeggeri trasportati (arrivi più partenze) dell'ultimo "
                 "anno pubblicato; enplanements sono i passeggeri in partenza. Un aeroporto la cui serie si ferma prima "

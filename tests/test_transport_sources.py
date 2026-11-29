@@ -1,5 +1,5 @@
-"""Transport sources: Eurostat SDMX-CSV parsing, the REP_MAR code list, Wikidata ICAO results, UN/LOCODE
-coordinates and the OpenStreetMap Overpass answers (hermetic: synthetic inputs only)."""
+"""Transport sources: Eurostat SDMX-CSV parsing, the REP_MAR code list, Wikidata ICAO and UN/LOCODE
+results and the OpenStreetMap Overpass answers (hermetic: synthetic inputs only)."""
 
 import unittest
 
@@ -47,25 +47,49 @@ class SdmxTest(unittest.TestCase):
         self.assertEqual(len(names), 2)
 
 
-class UnLocodeTest(unittest.TestCase):
-    def test_coordinates(self):
-        self.assertEqual(th.parse_coordinates("4526N 01220E"), (12.33333, 45.43333))
-        self.assertEqual(th.parse_coordinates("4514N 01217E"), (12.28333, 45.23333))
-        self.assertEqual(th.parse_coordinates("3352S 15112W"), (-151.2, -33.86667))
-        for bad in ("", "4575N 01220E", "45N 12E", None):
-            with self.subTest(bad):
-                self.assertIsNone(th.parse_coordinates(bad))
+class LocodeTest(unittest.TestCase):
+    def b(self, q, code, coord=None, port=False, comune=False, label=None):
+        out = {"item": {"value": f"http://www.wikidata.org/entity/{q}"}, "code": {"value": code}}
+        if coord:
+            out["coord"] = {"value": coord}
+        if port:
+            out["port"] = {"value": "http://www.wikidata.org/entity/Q44782"}
+        if comune:
+            out["comune"] = {"value": "http://www.wikidata.org/entity/Q747074"}
+        if label:
+            out["label_it"] = {"value": label}
+        return out
 
-    def test_ports_only(self):
-        csv = ("Change,Country,Location,Name,NameWoDiacritics,Subdivision,Status,Function,Date,IATA,Coordinates,Remarks\n"
-               ",IT,VCE,Venezia,Venezia,VE,AI,12345--B,0907,,4526N 01220E,\n"
-               ",IT,PLE,Polverigi,Polverigi,AN,RL,--3-----,0701,,4331N 01323E,\n"
-               ",IT,ALI,Alicudi,Alicudi,,AI,1-------,9812,,,\n"
-               ",AT,VIE,Wien,Wien,9,AI,1234----,0601,,4813N 01622E,\n")
-        ports = th.locode_ports(csv)
-        self.assertEqual(set(ports), {"ITVCE", "ITALI"})
-        self.assertEqual((ports["ITVCE"]["lon"], ports["ITVCE"]["lat"]), (12.33333, 45.43333))
-        self.assertIsNone(ports["ITALI"]["lon"])
+    def result(self, bindings):
+        return {"head": {"vars": ["item", "code", "coord", "port", "comune", "label_it"]},
+                "results": {"bindings": bindings}}
+
+    def test_port_then_comune_then_lowest_item(self):
+        res = self.result([
+            self.b("Q641", "ITVCE", "Point(12.331944 45.439722)", comune=True, label="Venezia"),
+            self.b("Q1449", "ITGOA", "Point(8.93 44.41)", comune=True, label="Genova"),
+            self.b("Q1515803", "ITGOA", "Point(8.90 44.40)", port=True, label="porto di Genova"),
+            self.b("Q19326", "ITFCO", "Point(12.23 41.77)", comune=True),
+            self.b("Q19101", "ITFCO", "Point(12.25 41.80)"),  # an airport with the same code
+            self.b("Q900", "IT XYZ", "Point(10 45)"), self.b("Q800", "ITXYZ"),  # spaces ignored; coordinates first
+        ])
+        th.check_locode_result(res)
+        table, several = th.locode_table(res)
+        self.assertEqual(table["ITVCE"], {"item": "Q641", "lon": 12.331944, "lat": 45.439722, "name": "Venezia",
+                                          "kind": "comune"})
+        self.assertEqual((table["ITGOA"]["item"], table["ITGOA"]["kind"]), ("Q1515803", "port"))
+        self.assertEqual(table["ITFCO"]["item"], "Q19326")
+        self.assertEqual((table["ITXYZ"]["item"], table["ITXYZ"]["kind"]), ("Q900", "other"))
+        self.assertEqual(several, ["ITFCO", "ITGOA", "ITXYZ"])
+
+    def test_bad_result(self):
+        with self.assertRaises(ValueError):
+            th.check_locode_result({"head": {"vars": ["item", "code", "coord"]}, "results": {"bindings": []}})
+
+    def test_query_filters_italy_and_port_classes(self):
+        self.assertIn('wdt:P1937 ?code', th.LOCODE_QUERY)
+        self.assertIn('STRSTARTS(?code, "IT")', th.LOCODE_QUERY)
+        self.assertIn("wd:Q44782 wd:Q283202", th.LOCODE_QUERY)
 
 
 class IcaoTest(unittest.TestCase):

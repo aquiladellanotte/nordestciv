@@ -586,7 +586,8 @@ Nights spent come from `istat_tourism` (2025). About 300 kB: load on demand.
   "sources": ["istat_asia", "istat_ateco", "istat_tourism", "situas"],
   "rule": {"min_lq": 1.25, "min_jobs": 1000, "min_share": 0.01, "specialty_lq": 3.0, "specialty_jobs": 5000,
            "specialty_share": 0.005,
-           "min_district_jobs": 250,                          // (fork) floor for any district, broad or specialty
+           "min_district_jobs": 250,                          // (fork) floor for a city's district, broad or
+                                                              // specialty; not applied to `counties`
            "max_per_city": 5, "harbor_needs_water": true, "badge_lq": 6.0,
            "badge_share": 0.03, "college_share": null,        // no IPEDS rule here
            "text": "…(Italian; quote this in the UI)…", "county_note": "…"},
@@ -627,7 +628,7 @@ Nights spent come from `istat_tourism` (2025). About 300 kB: load on demand.
     "lq_codes": {"C": [47719, 2.66], "15": [9775, 15.18], "151": [9493, 29.78], …}       // (fork) [emp, LQ] of
   } | null},                                   // every section, division and group with ≥ 50 persons employed
   "counties": {"024005": {"emp": 340, "districts": [["industrial_zone", 2.89, 203], …]}}  // [id, lq, emp], same rule
-}                                              // (no Harbor water test), all 842 municipalities
+}                                              // (no Harbor water test, no 250 floor), all 842 municipalities
 ```
 
 Districts (fixed ids, in this order; ATECO 2007). The original's `government_plaza` and `encampment` are **dropped**:
@@ -648,9 +649,10 @@ ASIA does not cover public administration or the armed forces.
 * **Rule** (also in `rule.text`): as in the original. A district appears when its summed LQ ≥ 1.25 and it has
   ≥ 1,000 persons employed or ≥ 1% of the city's (`via: "broad"`), or when one of its specialities has LQ ≥ 3 with
   ≥ 5,000 persons employed or ≥ 0.5% of the city's, never under 1,000 (`via: "specialty"`). **(fork)** Either way
-  a district needs ≥ `rule.min_district_jobs` (250) persons employed: this map's addition to the original's
-  thresholds (a declared derogation from SPEC section 6, approved), because 1% of a small Alpine SLL is a few dozen
-  people. It applies to the `counties` districts too. The listed speciality
+  a **city's** district needs ≥ `rule.min_district_jobs` (250) persons employed: this map's addition to the
+  original's thresholds (a declared derogation from SPEC section 6, approved), because 1% of a small Alpine SLL is a
+  few dozen people. It does **not** apply to the `counties` districts: in a municipality of a few hundred jobs a
+  district of 150 can be a quarter of all its work. The listed speciality
   (`sub`) is the one with the **highest LQ** (SPEC section 6; the original took the most persons employed above the
   norm) among those that pass the specialty test, or, when none does, among those with ≥ 1,000 and LQ > 1; ties go
   to more persons employed, then the lower code. Ranked by `strength` (as in the original: for a district that
@@ -674,7 +676,7 @@ ASIA does not cover public administration or the armed forces.
 Tile improvements: motorways and main railway lines rasterised onto hex links (no polylines), plus ports and airports
 as sites. Built by `pipeline/build/infrastructure.py` (Phase 3) from `osm_infrastructure` (OpenStreetMap through
 Overpass), `eurostat_transport` (Eurostat `avia_paoa` and `mar_go_aa`), `wikidata_airports` (coordinates by ICAO code)
-and `unlocode` (port coordinates); the last three are in `pipeline/sources/transport_hubs.py`. About 20 kB. Texts
+and `wikidata_ports` (port coordinates by UN/LOCODE); the last three are in `pipeline/sources/transport_hubs.py`. About 20 kB. Texts
 (`rules`, names of classes and hubs, notes) are in Italian.
 
 ```jsonc
@@ -682,7 +684,7 @@ and `unlocode` (port coordinates); the last three are in `pipeline/sources/trans
   "version": 1,
   "vintage": {"roads": "OpenStreetMap, dati al 2026-11-29", "rail": "…", "ports": "Eurostat mar_go_aa, 2025",
               "airports": "Eurostat avia_paoa, 2025"},
-  "sources": ["osm_infrastructure", "eurostat_transport", "wikidata_airports", "unlocode"],
+  "sources": ["osm_infrastructure", "eurostat_transport", "wikidata_airports", "wikidata_ports"],
   "license": "… © OpenStreetMap contributors … ODbL 1.0 …",   // (fork) rule 15: derived from OSM, stays ODbL
   "rules": {"roads": "…", "rail": "…", "ports": "…", "airports": "…"},   // selection rules, quotable in the UI
   "road_classes": [{"id": "motorway", "name": "Autostrada"}],
@@ -692,7 +694,7 @@ and `unlocode` (port coordinates); the last three are in `pipeline/sources/trans
   "rail": [[3721, 3816, 0]],          // [a, b, tier index]; a < b, neighbours, unique pair
   "ports": [{"id": "ITVCE", "name": "Venezia", "type": "coastal", "rank": 5,
              "tons": 28488000, "unit": "t", "domestic": null, "foreign": null, "imports": null, "exports": null,
-             "year": 2025, "eurostat": "IT_0ITVCE",                                   // unit, eurostat: (fork)
+             "year": 2025, "eurostat": "IT_0ITVCE", "wikidata": "Q641", "position": "comune",   // last four: (fork)
              "x": …, "y": …, "cell": 8425, "county": "027042", "cbsa": "0525", "state": "VE"}],   // sorted by rank
   "airports": [{"id": "LIPZ", "name": "Aeroporto di Venezia-Marco Polo", "city": "Venezia", "hub": "L|M|S|N|null",
                 "enplanements": 5921681, "enplanements_prev": 5797876, "cargo_lbs": null, "year": 2025,
@@ -715,14 +717,19 @@ and `unlocode` (port coordinates); the last three are in `pipeline/sources/trans
   the link has a `ref`.
 * **Rail**: one tier, every way tagged `railway=rail` + `usage=main`. OpenStreetMap's `highspeed=yes` would give a
   second tier, but inside the regions it covers 13 links (about 34 km), so it is not used.
-* **Ports**: every port of `mar_go_aa` (main ports, gross weight of goods handled) whose UN/LOCODE position falls in a
-  hex inside the regions (`_world.admin >= 0`). Eurostat's code is `IT_` + one character + the UN/LOCODE (`IT_0ITVCE` →
-  `ITVCE`); codes named "Italy – …" in Eurostat's REP_MAR code list are national aggregates, not ports. `tons` are
+* **Ports**: every port of `mar_go_aa` (main ports, gross weight of goods handled) whose position falls in a hex
+  inside the regions (`_world.admin >= 0`). Eurostat's code is `IT_` + one character + the UN/LOCODE (`IT_0ITVCE` →
+  `ITVCE`); the position is that of the Wikidata item carrying that UN/LOCODE (P1937, compared without spaces): if
+  several items carry it, an instance of port or harbour (Q44782, Q283202, or a subclass) wins, then a comune of Italy
+  (Q747074), then any other item; within each, one with coordinates, then the lowest item number; of several best-rank
+  coordinates (P625), the lowest (longitude, latitude). `wikidata` is that item, `position` what it is (`port`,
+  `comune`, `other`). No matching by name. Codes named "Italy – …" in Eurostat's REP_MAR code list are national aggregates, not ports. `tons` are
   **tonnes** (`unit: "t"`; Eurostat publishes thousands of tonnes; the original had short tons), latest year in the
   dataset; `rank` = position among the Italian ports of the table that year; `type` is `coastal` (all are sea ports);
-  `domestic`/`foreign`/`imports`/`exports` are `null` (not fetched). The UN/LOCODE position is given to the arc-minute
-  and is indicative: Venezia falls in the historic centre, not at Porto Marghera. A port without coordinates in
-  UN/LOCODE is left out (the build lists them; none is in the regions' area).
+  `domestic`/`foreign`/`imports`/`exports` are `null` (not fetched). For Venezia (Q641) and Chioggia (Q55416) the code
+  sits on the comune, so the position is the town's and is indicative: Venezia falls in the historic centre, not at
+  Porto Marghera. A port without a Wikidata item with coordinates is left out (the build lists them: Ischia, Elba,
+  Egadi, Eolie, which are island groups without a UN/LOCODE, and Vada; none is in the regions' area).
 * **Airports**: every airport of `avia_paoa` whose Wikidata position (by ICAO code, P239) falls in a hex inside the
   regions. `passengers` (fork) = passengers carried (arrivals + departures, `PAS_CRD`) in the latest year of the
   dataset, `enplanements` = passengers departing (`PAS_CRD_DEP`), `_prev` = the year before; `cargo_lbs` is always

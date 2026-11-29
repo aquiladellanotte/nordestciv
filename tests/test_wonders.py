@@ -14,7 +14,7 @@ from pipeline.build import wonders as W
 from pipeline.core.geo import ShapeIndex
 from pipeline.core.hexgrid import HexGrid
 from pipeline.core.paths import WEB_DATA
-from pipeline.sources import euap, mur_ustat, wikidata_sites as wds
+from pipeline.sources import euap, mur_ustat, unesco_whc, wikidata_sites as wds
 
 from test_check import dataset
 
@@ -74,7 +74,7 @@ class UnescoTest(unittest.TestCase):
         v = by["394"]
         self.assertEqual((v["name"], v["metrics"]["wikidata"], v["metrics"]["placed_at"], v["cell"]),
                          ("Venezia e la sua laguna", "Q11352141", "Q641", 6))
-        self.assertEqual((v["metrics"]["year"], v["kind"]), (None, "landmark"))  # Wikidata's year is not used
+        self.assertEqual((v["metrics"]["year"], v["metrics"]["year_wikidata"], v["kind"]), (None, 1987, "landmark"))
         self.assertEqual(by["797"]["metrics"]["wikidata"], "Q3678423")
         self.assertEqual(by["797"]["name"], "Centro storico di Verona")  # capitalised Italian label
         vi = by["712"]
@@ -403,6 +403,56 @@ class WondersCheckTest(unittest.TestCase):
             change(doc)
             with self.subTest(what=what):
                 self.assertTrue([m for lv, m in self.run_check(doc) if lv == "FAIL"], what)
+
+
+WHC = """<query columns="3" rows="3">
+<row><id_number>394</id_number><date_inscribed>1987</date_inscribed><secondary_dates></secondary_dates>
+ <iso_code>it</iso_code><latitude>5.5</latitude><longitude>6.0</longitude><geolocations/></row>
+<row><id_number>1237</id_number><date_inscribed>2009</date_inscribed><secondary_dates>2011,x</secondary_dates>
+ <iso_code>it</iso_code><latitude></latitude><longitude></longitude><geolocations>
+ <poi><latitude>46.0</latitude><longitude>500.0</longitude><iso2>it</iso2></poi>
+ <poi><latitude>0.0</latitude><longitude>11.0</longitude><iso2>it</iso2></poi></geolocations></row>
+<row><id_number>9999</id_number><date_inscribed>2020</date_inscribed><latitude>0</latitude><longitude>13.0</longitude></row>
+<row><id_number>n/a</id_number></row>
+</query>"""
+
+
+class UnescoListTest(unittest.TestCase):
+    def test_parse_and_check(self):
+        sites = {s["id"]: s for s in unesco_whc.parse_list(ET.fromstring(WHC))}
+        self.assertEqual(list(sites), ["394", "1237", "9999"])
+        self.assertEqual((sites["1237"]["year"], sites["1237"]["secondary"], sites["1237"]["points"]),
+                         (2009, [2011], [(500.0, 46.0), (11.0, 0.0)]))
+        self.assertEqual(sites["394"]["points"], [(6.0, 5.5)])  # the site's own point when there are no components
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "l.xml"
+            p.write_text(WHC)
+            self.assertEqual(unesco_whc.check_list(p), 4)
+            p.write_text("<!DOCTYPE html><html><title>Just a moment...</title></html>")
+            with self.assertRaises(ValueError):
+                unesco_whc.check_list(p)
+
+    def test_year_from_the_official_list_and_cross_check(self):
+        official = {s["id"]: s for s in unesco_whc.parse_list(ET.fromstring(WHC))}
+        items = [site_item("Q1", "1237rev", lon=11.0, criteria=["vii"], start=["1998-01-01"]),
+                 site_item("Q2", "824", lon=12.0, start=["1997-01-01"])]
+        out, _ = W.unesco_sites(FakeLoc(), items, official)
+        by = {w["metrics"]["unesco_id"]: w["metrics"] for w in out}
+        self.assertEqual((by["1237"]["year"], by["1237"]["year_wikidata"]), (2009, 1998))
+        self.assertEqual((by["824"]["year"], by["824"]["year_wikidata"]), (None, 1997))  # not in the list: null
+        cc = W.official_crosscheck(FakeLoc(), official, ["824", "1237"])
+        self.assertEqual(cc, {"official_in_regions": ["394", "1237", "9999"], "found": ["824", "1237"],
+                              "only_official": ["394", "9999"], "only_wikidata": ["824"]})
+
+
+class CapAllRulesTest(unittest.TestCase):
+    def test_other_rules_fill_hexes_first(self):
+        placed = [{"cell": 5}, {"cell": 5}, {"cell": 5}, {"cell": 7}]  # e.g. a UNESCO site and two universities
+        items = [landmark("Q1", 90, 5.0, {"c": ADM}), landmark("Q2", 80, 7.0, {"c": ADM}),
+                 landmark("Q3", 70, 7.5, {"c": ADM}), landmark("Q4", 60, 8.0, {"c": ADM})]
+        out, stats = W.landmarks(FakeLoc(), items, {}, set(), set(), set(), 2, placed)
+        self.assertEqual([w["metrics"]["wikidata"] for w in out], ["Q2", "Q4"])  # Q1: full hex; Q3: 7 now full
+        self.assertEqual([n for _, n in stats["capped"]], ["Q1 de", "Q3 de"])
 
 
 class BuiltWondersTest(unittest.TestCase):

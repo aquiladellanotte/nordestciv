@@ -505,7 +505,8 @@ def _is_num(v) -> bool:
 def check(web_dir) -> list[tuple[str, str]]:
     """Shape of wonders.json against docs/DATA_CONTRACTS.md and the Phase 3 criterion "every wonder cites its rule and
     its source": rules with text and sources, every wonder on a rule and a source of sources.json, ranks, cells on
-    land of the regions, at most PER_HEX cultural properties per hex; counts per rule and the UNESCO sites found."""
+    land of the regions, a cultural property only on a hex that held fewer than PER_HEX wonders before it; counts per
+    rule, the UNESCO sites found, their years against Wikidata's and the cross-check with the official list."""
     path = Path(web_dir) / "wonders.json"
     if not path.exists():
         return [("NOTE", "wonders.json not built (optional)")]
@@ -546,7 +547,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     if not rules:
         bad.append("no rules")
     ids, ranks = set(), Counter()
-    per_hex = Counter()
+    per_hex, crowded = Counter(), []  # wonders per hex so far, in file order (rules 1-3 first, then by rank)
     for x in d.get("wonders") or []:
         tag = f"wonder {x.get('id')!r}"
         if not isinstance(x.get("id"), str) or x["id"] in ids:
@@ -583,8 +584,9 @@ def check(web_dir) -> list[tuple[str, str]]:
         if x.get("rule") == "unesco" and not (isinstance(m.get("components_inside"), int)
                                               and 0 <= m["components_inside"] <= (m.get("components") or 0)):
             bad.append(f"{tag}: metrics.components_inside must be an int between 0 and metrics.components")
-        if x.get("rule") == "landmark":
-            per_hex[x.get("cell")] += 1
+        if x.get("rule") == "landmark" and per_hex[x.get("cell")] >= PER_HEX:
+            crowded.append((x.get("id"), x.get("cell"), per_hex[x.get("cell")]))
+        per_hex[x.get("cell")] += 1
     dup = [k for k, v in ranks.items() if v > 1]
     if dup:
         bad.append(f"duplicate ranks within a rule: {dup[:3]}")
@@ -595,10 +597,13 @@ def check(web_dir) -> list[tuple[str, str]]:
     out = [("FAIL", f"wonders.json: {m}") for m in bad[:12]]
     if len(bad) > 12:
         out.append(("FAIL", f"wonders.json: … and {len(bad) - 12} more problems"))
-    crowded = {c: n for c, n in per_hex.items() if n > PER_HEX}
     out.append(("FAIL" if crowded else "PASS",
-                f"wonders.json: at most {PER_HEX} cultural properties per hex"
-                + (f" (over: {crowded})" if crowded else f" ({sum(per_hex.values())} on {len(per_hex)} hexes)")))
+                f"wonders.json: every cultural property is on a hex that held fewer than {PER_HEX} wonders of any "
+                f"rule before it" + (f" (not: {crowded[:6]})" if crowded else "")))
+    full = {c: n for c, n in per_hex.items() if n > PER_HEX}
+    if full:
+        out.append(("NOTE", f"wonders.json: hexes over {PER_HEX} wonders, by the precedence of UNESCO sites, parks and "
+                            f"universities: {full}"))
     size = path.stat().st_size
     out.append(("WARN" if size > 300_000 else "PASS", f"wonders.json {size / 1e3:.0f} kB (eager budget ~300 kB)"))
     wonders = d.get("wonders") or []
@@ -613,4 +618,14 @@ def check(web_dir) -> list[tuple[str, str]]:
     if sites:
         out.append(("NOTE", "UNESCO sites found (compare with the official list): " + "; ".join(
             f"{(x.get('metrics') or {}).get('unesco_id')} {x.get('name')}" for x in sites)))
+        diff = [(m.get("unesco_id"), m.get("year_wikidata"), m.get("year")) for x in sites for m in [x.get("metrics") or {}]
+                if m.get("year_wikidata") != m.get("year")]
+        out.append(("NOTE", "UNESCO year of inscription, Wikidata against the official list: "
+                    + ("; ".join(f"{i}: Wikidata {a}, UNESCO {b}" for i, a, b in diff) if diff else "no difference")))
+    cc = d.get("unesco_check")
+    if isinstance(cc, dict):
+        out.append(("NOTE", f"UNESCO cross-check: {len(cc.get('official_in_regions') or [])} sites of the official list "
+                    f"have a point in the two regions, {len(cc.get('found') or [])} were found through Wikidata; only in "
+                    f"the official list: {cc.get('only_official') or 'none'}; only through Wikidata: "
+                    f"{cc.get('only_wikidata') or 'none'}"))
     return out
