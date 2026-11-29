@@ -2,6 +2,7 @@ import { css } from "../color.js";
 import { esc, int, popShort } from "../format.js";
 import { glyph } from "./icon.js";
 import { isCapital } from "../world.js";
+import { t } from "../strings.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel } from "./infoPanel.js";
 
 /**
@@ -16,7 +17,7 @@ export function openStatePanel(idx, ctx) {
   let st = ctx.states?.[idx];
   if (st && geo.fips && st.fips && st.fips !== geo.fips) st = ctx.states.find((s) => s.fips === geo.fips);
   st = st || { ...geo };
-  const name = st.name || geo.name || "State";
+  const name = st.name || geo.name || t("common.province");
   const abbr = st.abbr || geo.abbr || "";
   const count = ctx.states?.length || w.raw.states.length;
 
@@ -30,7 +31,7 @@ export function openStatePanel(idx, ctx) {
             <span class="cr-pop">${popShort(c.population)}</span><span class="cr-go" aria-hidden="true">›</span></button>`;
         })
         .join("")}</div>`
-    : `<p class="muted">No metro or micro areas in this state's data.</p>`;
+    : `<p class="muted">${esc(t("panel.noCities"))}</p>`;
 
   const hasEcon = st.population != null || st.yields;
   const amen = hasEcon ? amenities(st, n).trim() : ""; // rows without a source are left out (infoPanel statRow)
@@ -38,17 +39,17 @@ export function openStatePanel(idx, ctx) {
     kind: "state",
     stripe: css(w.stateColor[idx] || [190, 190, 190]),
     title: name,
-    sub: `${esc(abbr)}${geo.fips ? ` · ISTAT ${esc(geo.fips)}` : ""}`,
+    sub: [abbr, st.region_name || geo.region_name, geo.fips ? t("panel.regionCode", { code: String(geo.fips) }) : ""].filter(Boolean).map(esc).join(" · "),
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
-      st.yields && { title: "Yields · rank among states", html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${hasEcon && !amen ? gdpRow(st) : ""}` },
-      hasEcon && amen && { title: "Amenities &amp; Housing", html: amen + gdpRow(st) },
-      st.jobs && { title: "Top industries · where people work", html: industries(st, nation, 8) },
-      st.energy && { title: "Power plants on the map", html: energyHtml(st.energy, w) },
-      { title: "Biggest cities", html: cityRows },
-      !hasEcon && { title: "Data", html: `<p class="muted">State statistics are not in this data build (states.json is missing).</p>` },
+      st.yields && { id: "yields", title: esc(t("panel.yieldsRank")), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${hasEcon && !amen ? gdpRow(st) : ""}` },
+      hasEcon && amen && { id: "amenities", title: esc(t("panel.amenities")), html: amen + gdpRow(st) },
+      st.jobs && { id: "jobs", title: esc(t("panel.topJobs")), html: industries(st, nation, 8) },
+      st.energy && { id: "energy", title: esc(t("panel.plantsOnMap")), html: energyHtml(st.energy, w) },
+      { id: "cities", title: esc(t("panel.biggestCities")), html: cityRows },
+      !hasEcon && { id: "data", title: esc(t("panel.data")), html: `<p class="muted">${esc(t("panel.noStatesFile"))}</p>` },
     ],
-    foot: `Source: ${esc(nation.vintage)}${nation.gdp_vintage ? `; GDP: ${esc(nation.gdp_vintage)}` : ""}. Ranks are among the ${count} mapped states (1 = largest).`,
+    foot: `${esc(t("panel.sourceFoot", { vintage: nation.vintage || "" }))}${nation.gdp_vintage ? esc(t("panel.goldFoot", { vintage: nation.gdp_vintage })) : ""}. ${esc(t("panel.ranksFoot", { n: count }))}`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {
@@ -70,12 +71,12 @@ function energyHtml(e, w) {
     .filter(([k, v]) => v > 0 || e.sites?.[k] > 0)
     .sort((a, b) => b[1] - a[1])
     .map(([k, v]) => {
-      const t = types?.get(k);
+      const ty = types?.get(k);
       const n = e.sites?.[k];
-      return `<div class="stat-row"><span class="sl">${glyph(t, 14)} ${esc(t?.name || k)}</span><span><b>${int(v)} ${esc(e.unit || "")}</b>${
-        n != null ? `<span class="cmp">${int(n)} ${n === 1 ? "plant" : "plants"}</span>` : ""}</span></div>`;
+      return `<div class="stat-row"><span class="sl">${glyph(ty, 14)} ${esc(ty?.name || k)}</span><span><b>${int(v)} ${esc(e.unit || "")}</b>${
+        n != null ? `<span class="cmp">${esc(t("panel.plants", { n }))}</span>` : ""}</span></div>`;
     });
-  return `${rows.length ? rows.join("") : `<p class="muted">No mapped plant.</p>`}
-    ${e.total != null ? `<div class="stat-row"><span class="sl">Total</span><span><b>${int(e.total)} ${esc(e.unit || "")}</b></span></div>` : ""}
+  return `${rows.length ? rows.join("") : `<p class="muted">${esc(t("panel.noPlant"))}</p>`}
+    ${e.total != null ? `<div class="stat-row"><span class="sl">${esc(t("panel.total"))}</span><span><b>${int(e.total)} ${esc(e.unit || "")}</b></span></div>` : ""}
     ${e.note ? `<p class="muted">${esc(e.note)}</p>` : ""}`;
 }

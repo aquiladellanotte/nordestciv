@@ -1,6 +1,7 @@
 import { css } from "../color.js";
 import { esc } from "../format.js";
 import { isCapital } from "../world.js";
+import { t } from "../strings.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel, hidePanel, membersHtml } from "./infoPanel.js";
 
 /**
@@ -16,12 +17,12 @@ export function openCityPanel(city, ctx) {
   const states = (city.states || [])
     .map((abbr) => ({ abbr, i: w.raw.states.findIndex((s) => s.abbr === abbr) }))
     .map(({ abbr, i }) => (i >= 0 && ctx.onState
-      ? `<button class="chip" data-state="${i}" title="Open ${esc(w.raw.states[i].name)}">${esc(abbr)}</button>`
+      ? `<button class="chip" data-state="${i}" title="${esc(t("panel.openPlace", { name: w.raw.states[i].name }))}">${esc(abbr)}</button>`
       : `<span class="chip">${esc(abbr)}</span>`))
     .join("");
 
   const growth = growthSpan(city, n);
-  // Rows without a source (income, rent, home value, unemployment) are left out; with none left, GDP goes under the
+  // Rows without a source (income, rent, home value, unemployment) are left out; with none left, value added goes under the
   // yields. Gold is a lower bound (≥) when Istat suppressed some members' value added.
   const floor = (city.gdp_suppressed || []).length > 0;
   const amen = amenities(city, n).trim();
@@ -31,18 +32,18 @@ export function openCityPanel(city, ctx) {
     kind: "city",
     stripe: col,
     title: city.name,
-    titleHtml: `${isCapital(city) ? `<span class="cap" title="National capital">★</span> ` : ""}${esc(city.name)}`,
+    titleHtml: `${isCapital(city) ? `<span class="cap" title="${esc(t("panel.capital"))}">★</span> ` : ""}${esc(city.name)}`,
     sub: `${esc(city.full || "")}${states ? `<div class="chips">${states}</div>` : ""}`,
     headExtra: popLine(city, growth),
     sections: [
-      { title: "Yields", html: `<div class="yield-grid">${yieldGrid(nation, city.yields, null, 0, floor)}</div>${amen ? "" : gdpRow(city, floor)}` },
-      amen && { title: "Amenities &amp; Housing", html: amen + gdpRow(city, floor) },
-      { title: "Districts · where people work", html: industries(city, nation) },
-      { title: `Member municipalities <span class="muted">(${(city.counties || []).length})</span>`, html: membersHtml(city, w) },
+      { id: "yields", title: esc(t("panel.yields")), html: `<div class="yield-grid">${yieldGrid(nation, city.yields, null, 0, floor)}</div>${amen ? "" : gdpRow(city, floor)}` },
+      amen && { id: "amenities", title: esc(t("panel.amenities")), html: amen + gdpRow(city, floor) },
+      { id: "jobs", title: esc(t("panel.jobs")), html: industries(city, nation) },
+      { id: "members", title: `${esc(t("panel.members"))} <span class="muted">(${(city.counties || []).length})</span>`, html: membersHtml(city, w) },
     ],
-    foot: `Source: ${esc(nation.vintage)}${nation.gdp_vintage ? `; GDP: ${esc(nation.gdp_vintage)}` : ""}${
-      yrs.jobs ? `; jobs by industry: where people work, ${esc(yrs.jobs)}${yrs.food ? ` (agriculture: employed residents, ${esc(yrs.food)})` : ""}` : ""}.
-      Green ×N = this industry's share of jobs is N× the U.S. share.`,
+    foot: `${esc(t("panel.sourceFoot", { vintage: nation.vintage || "" }))}${nation.gdp_vintage ? esc(t("panel.goldFoot", { vintage: nation.gdp_vintage })) : ""}${
+      yrs.jobs ? esc(t("panel.jobsFoot", { year: String(yrs.jobs) })) + (yrs.food ? esc(t("panel.foodFoot", { year: String(yrs.food) })) : "") : ""}.
+      ${esc(t("panel.lqFoot"))}`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {

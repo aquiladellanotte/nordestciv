@@ -1,5 +1,5 @@
 // Terrain tables. world.json v2 ships its own `tables` (water / relief / cover); these are the fallbacks used
-// when a field is missing, and the v1 `terrain` codes, which are translated into the v2 arrays.
+// when a field is missing (names in Italian, as in world.json; the file's own names always win), and the v1 `terrain` codes, which are translated into the v2 arrays.
 import { parseHex } from "./color.js";
 
 // v1 terrain codes (pipeline/build/world.py before v2). Only used to derive water/relief from old files.
@@ -11,30 +11,30 @@ export const V1_TERRAIN = [
 
 export const DEFAULT_TABLES = {
   water: [
-    { id: 0, name: "Land" },
-    { id: 1, name: "Ocean", color: "#1b4266", rule: "Water deeper than ~200 m, away from land." },
-    { id: 2, name: "Coast", color: "#2d6d97", rule: "Water next to land or shallower than 200 m." },
-    { id: 3, name: "Lake", color: "#3a80b0", rule: "Hex centre inside a Natural Earth lake." },
+    { id: 0, name: "Terra" },
+    { id: 1, name: "Mare aperto", color: "#1b4266", rule: "Acqua lontana dalla terra." },
+    { id: 2, name: "Costa", color: "#2d6d97", rule: "Acqua vicina alla terra." },
+    { id: 3, name: "Lago", color: "#3a80b0", rule: "Acqua interna." },
   ],
   relief: [
-    { id: 0, name: "Flat", rule: "Gentle terrain." },
-    { id: 1, name: "Hills", rule: "Rough terrain inside the hex." },
-    { id: 2, name: "Mountains", rule: "Very rough or high terrain." },
-    { id: 3, name: "Peaks", rule: "Alpine heights." },
+    { id: 0, name: "Pianura", rule: "Terreno poco mosso." },
+    { id: 1, name: "Collina", rule: "Terreno mosso dentro l'esagono." },
+    { id: 2, name: "Montagna", rule: "Terreno molto mosso o alto." },
+    { id: 3, name: "Alta montagna", rule: "Quote alpine." },
   ],
   cover: [
-    { id: 0, key: "none", name: "Unknown" },
-    { id: 1, key: "forest_deciduous", name: "Deciduous forest", color: "#4f7a35" },
-    { id: 2, key: "forest_evergreen", name: "Evergreen forest", color: "#2f5f3a" },
-    { id: 3, key: "forest_mixed", name: "Mixed forest", color: "#436d36" },
-    { id: 4, key: "scrub", name: "Scrub & desert", color: "#b8a26a" },
-    { id: 5, key: "grassland", name: "Grassland", color: "#9fb35a" },
-    { id: 6, key: "pasture", name: "Pasture & hay", color: "#a8b862" },
-    { id: 7, key: "cropland", name: "Cropland", color: "#c2b65c" },
-    { id: 8, key: "wetland", name: "Wetland", color: "#4f7f68" },
-    { id: 9, key: "urban", name: "Urban", color: "#8c8780" },
-    { id: 10, key: "barren", name: "Barren", color: "#b9ab94" },
-    { id: 11, key: "ice", name: "Ice & snow", color: "#e8eef2" },
+    { id: 0, key: "none", name: "Nessuno" },
+    { id: 1, key: "forest_deciduous", name: "Bosco di latifoglie", color: "#4f7a35" },
+    { id: 2, key: "forest_evergreen", name: "Bosco di conifere", color: "#2f5f3a" },
+    { id: 3, key: "forest_mixed", name: "Bosco misto", color: "#436d36" },
+    { id: 4, key: "scrub", name: "Arbusteto", color: "#b8a26a" },
+    { id: 5, key: "grassland", name: "Prateria", color: "#9fb35a" },
+    { id: 6, key: "pasture", name: "Prati e pascoli", color: "#a8b862" },
+    { id: 7, key: "cropland", name: "Coltivato", color: "#c2b65c" },
+    { id: 8, key: "wetland", name: "Zona umida", color: "#4f7f68" },
+    { id: 9, key: "urban", name: "Edificato", color: "#8c8780" },
+    { id: 10, key: "barren", name: "Roccia e suolo nudo", color: "#b9ab94" },
+    { id: 11, key: "ice", name: "Ghiaccio e neve", color: "#e8eef2" },
   ],
 };
 

@@ -1,6 +1,7 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
 import { compact, dec, dollars, esc, int, money, pct, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
+import { t, raw } from "../strings.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
 export const DISTRICT_ICON = {
@@ -15,7 +16,7 @@ const sumOf = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinit
 
 const panelEl = () => document.getElementById("city-panel");
 
-// Yield tiles; `ranks` (optional) adds "#3 of 49" under each.
+// Yield tiles; `ranks` (optional) adds "3ª su 9" under each.
 // goldFloor: true when the gold figure leaves out suppressed members (a lower bound, shown with "≥").
 export function yieldGrid(nation, yields, ranks = null, rankOf = 0, goldFloor = false) {
   return nation.yields
@@ -24,20 +25,19 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0, goldFloor = 
       const r = ranks?.[y.key];
       // Euro tiles show the currency in the label, so "14,4 mld" fits a fifth of the panel.
       const eur = y.unit === "eur";
-      const label = y.key === "gold" ? (eur ? "GDP · €" : "GDP") : y.label;
+      // The gold tile is the value added: a short label (the tooltip and the row below give it in full, with €).
+      const label = y.key === "gold" ? t("yields.goldShort") : y.label;
       const floor = goldFloor && y.key === "gold" && v != null;
-      return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}: ${esc(y.description || "")}${floor ? ` ${esc(FLOOR_TIP)}` : ""}">
+      return `<div class="yield-tile" title="${esc(y.key === "gold" ? t("yields.gold") : y.label)}: ${esc(y.description || "")}${floor ? ` ${esc(t("panel.floorTip"))}` : ""}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
         <div class="val" style="color:${esc(y.color)}">${floor ? "≥" : ""}${eur ? compact(v) : yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
-        ${r ? `<div class="rank" title="Rank among the ${rankOf} mapped states (1 = largest)">#${r} of ${rankOf}</div>` : ""}</div>`;
+        ${r ? `<div class="rank" title="${esc(t("panel.rankTitle", { n: rankOf }))}">${esc(t("panel.rank", { rank: r, of: rankOf }))}</div>` : ""}</div>`;
     })
     .join("");
 }
 
-const FLOOR_TIP = "Lower bound: Istat suppresses the value added of some member municipalities (gdp_suppressed), left out here.";
-
-// One "value ▲ US value" row. higherIsGood: true / false / null (neutral). Empty when the value is null: a figure
+// One "value ▲ Nord-Est value" row. higherIsGood: true / false / null (neutral). Empty when the value is null: a figure
 // with no source in this data build is left out rather than shown as a dash.
 export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
   if (v == null) return "";
@@ -45,20 +45,20 @@ export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
   if (v != null && nv != null && nv !== 0) {
     const ratio = v / nv;
     const cls = Math.abs(ratio - 1) < 0.03 || higherIsGood == null ? "" : (higherIsGood ? ratio >= 1 : ratio <= 1) ? "good" : "bad";
-    // Within 3% of the U.S. value reads as level: no arrow, no colour (the colour uses the same band).
+    // Within 3% of the Nord-Est value reads as level: no arrow, no colour (the colour uses the same band).
     const arrow = Math.abs(ratio - 1) < 0.03 ? "≈" : ratio > 1 ? "▲" : "▼";
-    cmp = `<span class="cmp ${cls}">${arrow} US ${fmt(nv)}</span>`;
+    cmp = `<span class="cmp ${cls}">${arrow} ${esc(t("panel.vsNation", { value: fmt(nv) }))}</span>`;
   }
   return `<div class="stat-row"><span class="sl">${icon(ic, fallback, { size: 14 })}${esc(label)}</span><span><b>${fmt(v)}</b>${cmp}</span></div>`;
 }
 
 export function amenities(o, n) {
   return `
-    ${statRow("unemployment", "😐", "Unemployment", o.unemployment, n.unemployment, (x) => pct(x), false)}
-    ${statRow("l-income", "💵", "Median household income", o.median_income, n.median_income, dollars, true)}
-    ${statRow("l-home", "🏠", "Median home value", o.home_value, n.home_value, dollars, null)}
-    ${statRow("l-homeownership", "🔑", "Median gross rent / mo", o.median_rent, n.median_rent, dollars, false)}
-    ${statRow(null, "⚖️", "Rent ÷ income", o.rent_burden, n.rent_burden, (x) => pct(x), false)}`;
+    ${statRow("unemployment", "😐", t("panel.unemployment"), o.unemployment, n.unemployment, (x) => pct(x), false)}
+    ${statRow("l-income", "💵", t("panel.income"), o.median_income, n.median_income, dollars, true)}
+    ${statRow("l-home", "🏠", t("panel.homeValue"), o.home_value, n.home_value, dollars, null)}
+    ${statRow("l-homeownership", "🔑", t("panel.rent"), o.median_rent, n.median_rent, dollars, false)}
+    ${statRow(null, "⚖️", t("panel.rentBurden"), o.rent_burden, n.rent_burden, (x) => pct(x), false)}`;
 }
 
 // Workforce by industry with location quotients vs. the nation ("specialisation"). limit = max rows (0 = all).
@@ -71,14 +71,14 @@ export function industries(o, nation, limit = 0) {
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1]);
   if (limit) rows = rows.slice(0, limit);
-  if (!rows.length) return `<p class="muted">No industry data.</p>`;
+  if (!rows.length) return `<p class="muted">${esc(t("panel.noIndustry"))}</p>`;
   const maxShare = rows[0][1] / total;
   return rows
     .map(([k, v]) => {
       const share = v / total;
       const nShare = (n.jobs?.[k] || 0) / nTotal;
       const lq = nShare > 0 ? share / nShare : 1;
-      const tip = `Share of jobs is ${dec(lq, 1)}× the national share`;
+      const tip = esc(t("panel.lqTip", { x: dec(lq, 1) }));
       const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${dec(lq, 1)}</span>`
         : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${dec(lq, 1)}</span>` : "";
       return `<div class="ind"><span aria-hidden="true">${icon(industryIconId(k), DISTRICT_ICON[k] || "•")}</span>
@@ -90,8 +90,8 @@ export function industries(o, nation, limit = 0) {
 
 export const gdpRow = (o, floor = false) =>
   o.gdp != null
-    ? `<div class="stat-row"${floor ? ` title="${esc(FLOOR_TIP)}"` : ""}><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${floor ? "≥" : ""}${money(o.gdp)}</b>${
-        o.population ? `<span class="cmp">${floor ? "≥" : ""}${money(o.gdp / o.population)} per person</span>` : ""}</span></div>`
+    ? `<div class="stat-row"${floor ? ` title="${esc(t("panel.floorTip"))}"` : ""}><span class="sl">${icon("y-gold", "💰", { size: 14 })}${esc(o.gdp_year ? t("panel.goldRowYear", { year: String(o.gdp_year) }) : t("panel.goldRow"))}</span><span><b>${floor ? "≥" : ""}${money(o.gdp)}</b>${
+        o.population ? `<span class="cmp">${floor ? "≥" : ""}${esc(t("panel.perPerson", { value: money(o.gdp / o.population) }))}</span>` : ""}</span></div>`
     : "";
 
 // The city's member municipalities (SPEC section 5): names from world.json counties, the central one first, and a
@@ -106,48 +106,49 @@ export function membersHtml(city, w) {
     .sort((a, b) => (a.g === city.centre ? -1 : b.g === city.centre ? 1 : a.name.localeCompare(b.name, "it")));
   const out = Array.isArray(city.members_outside) ? city.members_outside : [];
   const note = out.length
-    ? `<p class="muted cp-members-out" title="${esc(out.join(", "))}">${out.length === 1 ? "1 more member lies" : `${out.length} more members lie`} outside the two regions and ${out.length === 1 ? "is" : "are"} not counted in any figure.</p>`
+    ? `<p class="muted cp-members-out" title="${esc(out.join(", "))}">${esc(t("panel.membersOutside", { n: out.length }))}</p>`
     : "";
   return `<p class="cp-members">${list.map((x) => (x.g === city.centre ? `<b>${esc(x.name)}</b>` : esc(x.name))).join(", ")}</p>${note}`;
 }
 
-// " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the U.S. in the tooltip.
+// " · ▲ 3,4% dal 2019" from growth / growth_years (cities and states), compared with the Nord-Est in the tooltip.
 // Empty when growth is missing (null means "not measured", never zero).
 export function growthSpan(o, n = null) {
   if (!Number.isFinite(o?.growth)) return "";
   const yrs = Array.isArray(o.growth_years) && o.growth_years.length === 2 ? o.growth_years : null;
   const p = (g) => `${g >= 0 ? "+" : "−"}${dec(Math.abs(g * 100), 1)}%`;
-  const period = yrs ? `${yrs[0]}–${yrs[1]}` : "the last few years";
-  const us = Number.isFinite(n?.growth) ? ` (U.S. ${p(n.growth)})` : "";
-  const tip = `Population change ${period}, Census population estimates: ${p(o.growth)}${us}`;
+  const period = yrs ? `${yrs[0]}–${yrs[1]}` : t("panel.lastYears");
+  const tip = Number.isFinite(n?.growth) ? t("panel.growthTipNation", { period, growth: p(o.growth), nation: p(n.growth) })
+    : t("panel.growthTip", { period, growth: p(o.growth) });
   const cls = o.growth >= 0 ? "good" : "bad";
   return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${dec(Math.abs(o.growth * 100), 1)}%${
-    yrs ? ` <span class="since">since ${yrs[0]}</span>` : ""}</span>`;
+    yrs ? ` <span class="since">${esc(t("panel.growthSince", { year: String(yrs[0]) }))}</span>` : ""}</span>`;
 }
 
 export const popLine = (o, extra = "") =>
-  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> people · ${int(o.employed)} employed${extra}</div>`;
+  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} ${t("panel.popLineHtml", { pop: raw(`<b>${int(o.population)}</b>`), employed: int(o.employed) })}${extra}</div>`;
 
 /**
  * Fill and show the panel.
- * spec: {kind: "city"|"state", stripe, title, sub, headExtra, sections: [{title, html}], foot, onClose, onPedia, wire(panel)}
+ * spec: {kind: "city"|"state", stripe, title, sub, headExtra, sections: [{id?, title, html}] (id → data-section, a stable hook for extensions), foot, onClose, onPedia, wire(panel)}
  */
 export function showPanel(spec) {
   const panel = panelEl();
   panel.dataset.kind = spec.kind;
-  panel.setAttribute("aria-label", `${spec.kind === "state" ? "State" : "City"}: ${spec.title}`);
+  const kind = t(spec.kind === "state" ? "common.province" : "common.city");
+  panel.setAttribute("aria-label", t("panel.aria", { kind, name: spec.title }));
   panel.innerHTML = `
     <div class="sheet-grip" aria-hidden="true"></div>
     <div class="cp-head">
       <div class="stripe" style="background:${spec.stripe}"></div>
-      <button class="icon-btn cp-close" aria-label="Close panel (Esc)" title="Close (Esc)">${icon("close", "✕", { size: 13 })}</button>
-      <div class="cp-kind">${spec.kind === "state" ? "State" : "City"}</div>
+      <button class="icon-btn cp-close" aria-label="${esc(t("panel.closeAria"))}" title="${esc(t("common.closeEsc"))}">${icon("close", "✕", { size: 13 })}</button>
+      <div class="cp-kind">${esc(kind)}</div>
       <h2 class="cp-name">${spec.titleHtml ?? esc(spec.title)}</h2>
       ${spec.sub ? `<div class="cp-full">${spec.sub}</div>` : ""}
       ${spec.headExtra || ""}
     </div>
-    ${spec.sections.filter(Boolean).map((s) => `<section class="cp-section"><h3>${s.title}</h3>${s.html}</section>`).join("")}
-    <div class="cp-foot">${spec.foot || ""} <a href="#" data-pedia>Almanac ›</a></div>`;
+    ${spec.sections.filter(Boolean).map((s) => `<section class="cp-section"${s.id ? ` data-section="${esc(s.id)}"` : ""}><h3>${s.title}</h3>${s.html}</section>`).join("")}
+    <div class="cp-foot">${spec.foot || ""} <a href="#" data-pedia>${esc(t("common.almanacLink"))}</a></div>`;
   panel.hidden = false;
   panel.scrollTop = 0;
   panel.classList.remove("dragging-sheet");

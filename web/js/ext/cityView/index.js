@@ -66,7 +66,8 @@ export async function install(app) {
   // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
   // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
   function addDistrictsLink(panel, city) {
-    const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
+    // The quick panel marks its sections with data-section (ui/infoPanel.js showPanel); the jobs list is "jobs".
+    const sec = panel.querySelector('.cp-section[data-section="jobs"]');
     if (!sec || sec.querySelector(".cv-plink")) return;
     // Only when districts.json exists: without it the City View has no Districts section to open.
     Promise.resolve(app.data.districts !== undefined ? app.data.districts : app.loadData("districts")).then((dd) => {

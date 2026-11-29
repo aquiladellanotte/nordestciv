@@ -1,11 +1,13 @@
 // Share popover: copy a link to the current view, or download a 1600×900 PNG of it with a caption strip.
 import { drawIcon, hasIcon } from "../icons.js";
 import { icon } from "../ui/icon.js";
+import { esc } from "../format.js";
+import { t } from "../strings.js";
 
-// The address printed on shared images. Set it to the published site (e.g. "example.com/us-atlas"); when left
-// empty, the page's own host and path are used, except on a local dev server, where SITE_FALLBACK is printed.
-export const SITE_URL = "karpathy.ai/usaciv";
-const SITE_FALLBACK = "usaciv";
+// The address printed on shared images: the published site (strings.js site.shortUrl). When empty, the page's own
+// host and path are used, except on a local dev server, where SITE_FALLBACK is printed.
+export const SITE_URL = t("site.shortUrl");
+const SITE_FALLBACK = t("site.shortUrl");
 
 export function siteLabel() {
   if (SITE_URL) return SITE_URL;
@@ -25,7 +27,7 @@ export const IMG_H = 900;
 export const CAPTION_H = 118;
 const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
 const SANS = '-apple-system, "Segoe UI", system-ui, sans-serif';
-const CREDIT = "Data: Census ACS, BEA, NOAA, USGS/MRLC, EIA, Natural Earth";
+const CREDIT = t("share.credit");
 
 async function copyText(text) {
   try {
@@ -95,7 +97,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
   ctx.fillRect(0, y0 + 7, IMG_W, 1);
   const cy = y0 + CAPTION_H / 2 + 3;
 
-  // Emblem + title
+  // Emblem (a neutral mountain, as in the top bar) + title
   const ex = 64;
   ctx.beginPath();
   ctx.arc(ex, cy, 30, 0, Math.PI * 2);
@@ -107,19 +109,19 @@ export function composeImage(info, { height = IMG_H } = {}) {
   ctx.fill();
   ctx.beginPath();
   ctx.arc(ex, cy, 24.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#2a4d8f";
+  ctx.fillStyle = "#1b2838";
   ctx.fill();
-  star(ctx, ex, cy + 1, 14, 6, "#f8f0d8");
+  if (!(hasIcon("l-altitude") && drawIcon(ctx, "l-altitude", ex, cy, 30, { medallion: false, shadow: false, color: "#f3e6c4" }))) mountain(ctx, ex, cy, "#f8f0d8");
 
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ecd08e";
   ctx.font = `bold 36px ${SERIF}`;
   spaced(ctx, 5);
-  ctx.fillText("UNITED STATES", 112, cy + 2);
+  ctx.fillText(t("site.name").toUpperCase(), 112, cy + 2);
   spaced(ctx, 0);
   ctx.fillStyle = "#b9ab88";
   ctx.font = `italic 17px ${SERIF}`;
-  ctx.fillText("A strategy-map atlas of the real economy", 114, cy + 28);
+  ctx.fillText(fit(ctx, t("share.imageSubtitle"), 500), 114, cy + 28);
 
   // Lens + legend ramp
   const mx = 640;
@@ -128,9 +130,13 @@ export function composeImage(info, { height = IMG_H } = {}) {
   const lensIcon = lens ? (iconOk(lens.icon) ? lens.icon : null) : "terrain";
   if (lensIcon) drawIcon(ctx, lensIcon, mx + 20, cy - 16, 40, { shadow: true });
   ctx.fillStyle = "#ecd08e";
-  ctx.font = `24px ${SERIF}`;
   spaced(ctx, 1.5);
-  ctx.fillText((lens ? lens.name : "Terrain").toUpperCase() + (lens ? " LENS" : ""), mx + 50, cy - 8);
+  // Long Italian lens names shrink (down to 17px), then end in "…", so they never reach the right-hand column.
+  const lensTitle = (lens ? t("share.lensTitle", { name: lens.name }) : t("share.terrain")).toUpperCase();
+  let fs = 24;
+  ctx.font = `${fs}px ${SERIF}`;
+  while (fs > 17 && ctx.measureText(lensTitle).width > 430) ctx.font = `${--fs}px ${SERIF}`;
+  ctx.fillText(fit(ctx, lensTitle, 430), mx + 50, cy - 8);
   spaced(ctx, 0);
   if (lens?.ramp?.length) {
     const rx = mx + 50, ry = cy + 4, rw = 330, rh = 12;
@@ -150,7 +156,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
   } else {
     ctx.font = `15px ${SANS}`;
     ctx.fillStyle = "#b9ab88";
-    ctx.fillText("Land cover, relief, rivers and resources", mx + 50, cy + 16);
+    ctx.fillText(t("share.terrainNote"), mx + 50, cy + 16);
   }
 
   // Selection, credits, site
@@ -161,11 +167,11 @@ export function composeImage(info, { height = IMG_H } = {}) {
     ctx.font = `13px ${SANS}`;
     ctx.fillStyle = "#b9ab88";
     spaced(ctx, 2);
-    ctx.fillText(sel.kind === "state" ? "STATE" : "CITY", rx, cy - 30);
+    ctx.fillText(t(sel.kind === "state" ? "common.province" : sel.kind === "county" ? "common.municipality" : "common.city").toUpperCase(), rx, cy - 30);
     spaced(ctx, 0);
     ctx.font = `bold 24px ${SERIF}`;
     ctx.fillStyle = "#f3e6c4";
-    ctx.fillText(fit(ctx, sel.name, 460), rx, cy - 6);
+    ctx.fillText(fit(ctx, sel.name, 400), rx, cy - 6);
   }
   ctx.font = `14px ${SANS}`;
   ctx.fillStyle = "#b9ab88";
@@ -191,13 +197,14 @@ function fit(ctx, text, maxW) {
   return t + "…";
 }
 
-function star(ctx, x, y, R, r, color) {
+// Fallback emblem when the icon set has no mountain: two peaks.
+function mountain(ctx, x, y, color) {
   ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 ? r : R;
-    ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
+  ctx.moveTo(x - 17, y + 11);
+  ctx.lineTo(x - 5, y - 9);
+  ctx.lineTo(x + 1, y);
+  ctx.lineTo(x + 6, y - 6);
+  ctx.lineTo(x + 17, y + 11);
   ctx.closePath();
   ctx.fillStyle = color;
   ctx.fill();
@@ -213,11 +220,11 @@ export function initShare(opts) {
   let restore = null;
 
   pop.innerHTML = `
-    <div class="sp-title">Share this view</div>
-    <button class="sp-item" data-act="copy">${icon("share", "🔗", { size: 16 })}<span>Copy link</span></button>
-    <button class="sp-item" data-act="image">${icon("terrain", "🖼️", { size: 16 })}<span>Download image <span class="muted">1600×900 PNG</span></span></button>
+    <div class="sp-title">${esc(t("share.title"))}</div>
+    <button class="sp-item" data-act="copy">${icon("share", "🔗", { size: 16 })}<span>${esc(t("share.copy"))}</span></button>
+    <button class="sp-item" data-act="image">${icon("terrain", "🖼️", { size: 16 })}<span>${esc(t("share.image"))} <span class="muted">${esc(t("share.imageFormat"))}</span></span></button>
     <div class="sp-status" role="status" aria-live="polite"></div>
-    <input class="sp-url" type="text" readonly hidden aria-label="Link to this view">`;
+    <input class="sp-url" type="text" readonly hidden aria-label="${esc(t("share.urlAria"))}">`;
   const status = pop.querySelector(".sp-status");
   const urlBox = pop.querySelector(".sp-url");
 
@@ -255,17 +262,17 @@ export function initShare(opts) {
       opts.beforeCopy?.();
       const link = location.href;
       if (await copyText(link)) {
-        status.textContent = "Link copied to the clipboard";
-        opts.onToast?.("Link copied");
+        status.textContent = t("share.copied");
+        opts.onToast?.(t("share.copiedToast"));
       } else {
-        status.textContent = "Copy this link:";
+        status.textContent = t("share.copyThis");
         urlBox.hidden = false;
         urlBox.value = link;
         urlBox.focus();
         urlBox.select();
       }
     } else if (b.dataset.act === "image") {
-      status.textContent = "Drawing the map…";
+      status.textContent = t("share.drawing");
       await new Promise((r) => setTimeout(r, 30)); // let the status paint
       try {
         const cv = composeImage(opts.getInfo());
@@ -278,10 +285,10 @@ export function initShare(opts) {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        status.textContent = `Saved ${a.download}`;
+        status.textContent = t("share.saved", { file: a.download });
       } catch (err) {
         console.warn(err);
-        status.textContent = "Could not create the image in this browser.";
+        status.textContent = t("share.failed");
       }
     }
   });

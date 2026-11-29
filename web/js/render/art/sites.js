@@ -11,6 +11,7 @@
 //   WONDER_KINDS, WONDER_MOTIFS, MOTIF_LABELS, drawWonder(ctx, kind, x, y, size, {rank, motif, variant})
 //   drawPlaque(ctx, text, x, y, {kind, sub, scale})              screen-space name plate (css px)
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern } from "./sprites.js";
+import { t } from "../../strings.js";
 
 const TAU = Math.PI * 2;
 
@@ -466,10 +467,11 @@ export function drawProtected(ctx, sets, vp, o) {
 
 // --- wonders --------------------------------------------------------------------------------------------------------
 
+// Names from strings.js (map.wonder*): they show in the wonders' tooltips.
 export const WONDER_KINDS = {
-  natural: { name: "Natural wonder", ring: "#8fd07a", base: "#3f6a34", icon: "w-park" },
-  university: { name: "Great university", ring: "#8fb8ec", base: "#2c4a78", icon: "w-university" },
-  landmark: { name: "Landmark", ring: "#ecc46a", base: "#6a4a1c", icon: "w-landmark" },
+  natural: { name: t("map.wonderNatural"), ring: "#8fd07a", base: "#3f6a34", icon: "w-park" },
+  university: { name: t("map.wonderUniversity"), ring: "#8fb8ec", base: "#2c4a78", icon: "w-university" },
+  landmark: { name: t("map.wonderLandmark"), ring: "#ecc46a", base: "#6a4a1c", icon: "w-landmark" },
 };
 
 /**

@@ -20,6 +20,8 @@ import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./rend
 import { installExtensions } from "./ext/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { t, applyStrings } from "./strings.js";
+import { esc } from "./format.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -36,7 +38,7 @@ async function loadJSON(name, optional = false) {
 
 // Optional data files (docs/DATA_CONTRACTS.md). Small map-layer files are fetched right after the first frame; the
 // others only when something asks for them (app.loadData(name)). A missing file (404) loads as null.
-const EAGER_DATA = ["infrastructure", "military", "wonders", "trade"];
+const EAGER_DATA = ["infrastructure", "military", "wonders", "trade", "neighbours"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
 // render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.
@@ -50,7 +52,15 @@ const DOUBLE_MS = 260;
 const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
 
+// The neighbour labels for the fog: neighbours.json `labels` ({name, x, y} in map km). Null when the file is missing.
+function neighbourLabels(file) {
+  const v = file?.labels;
+  return Array.isArray(v) ? v.filter((n) => n && n.name && Number.isFinite(n.x) && Number.isFinite(n.y)) : null;
+}
+
 async function main() {
+  applyStrings(document);
+  document.title = t("site.title");
   const [world, cities, nation, lenses, sources, resources, statesData] = await Promise.all([
     loadJSON("world"), loadJSON("cities"), loadJSON("nation"),
     loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
@@ -58,6 +68,9 @@ async function main() {
   POP.k = Number(nation?.pop_scale) || 1;
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
   const w = prepareWorld(world, cities, { resources });
+  // (fork) Names of the neighbouring regions and countries, drawn dim on the fog (render/map.js): set when the
+  // optional neighbours.json arrives (after the first frame); absent = no labels.
+  w.neighbours = null;
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
     highlight: null, // {cells?, cities?, states?, resources?, dimOthers?, color?} (render/overlays.js)
@@ -535,12 +548,12 @@ async function main() {
     announceEl.textContent = "";
     setTimeout(() => (announceEl.textContent = text), 30);
   };
-  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || "State";
+  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || t("common.province");
 
   function describeCanvas() {
-    const parts = ["Hex map of the contiguous United States", state.lens ? `coloured by the ${state.lens.name} lens` : "showing terrain"];
-    if (state.selectedCity) parts.push(`${state.selectedCity.name} selected`);
-    else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} selected`);
+    const parts = [t("site.mapLabel"), state.lens ? t("map.lensDescription", { name: state.lens.name }) : t("map.terrainDescription")];
+    if (state.selectedCity) parts.push(t("map.selected", { name: state.selectedCity.name }));
+    else if (state.selectedState != null) parts.push(t("map.selected", { name: stateName(state.selectedState) }));
     canvas.setAttribute("aria-label", parts.join(", "));
   }
 
@@ -552,32 +565,42 @@ async function main() {
     onCity: (city) => selectCity(city, { fly: true }),
   });
 
+  // A municipality picked in the search is outlined until the selection changes (selectCounty).
+  let countyHighlight = null;
+  function dropCountyHighlight() {
+    if (countyHighlight && state.highlight === countyHighlight) state.highlight = null;
+    countyHighlight = null;
+  }
+
   function selectCity(city, { fly = true } = {}) {
     if (!city) return clearSelection();
+    dropCountyHighlight();
     state.selectedCity = city;
     state.selectedState = null;
     app.panels.city(city, panelCtx());
     if (fly && city.cell != null) focusCity(city);
-    announce(`${city.name} selected. ${city.full || ""}`);
+    announce(city.full ? t("map.announceSelected", { name: city.name, full: city.full }) : t("map.announceSelectedShort", { name: city.name }));
     afterSelect();
   }
 
   function selectState(idx, { fly = false } = {}) {
     if (idx == null || !w.raw.states[idx]) return clearSelection();
+    dropCountyHighlight();
     state.selectedCity = null;
     state.selectedState = idx;
     app.panels.state(idx, panelCtx());
     if (fly) focusState(idx);
-    announce(`${stateName(idx)} selected.`);
+    announce(t("map.announceSelectedShort", { name: stateName(idx) }));
     afterSelect();
   }
 
   function clearSelection() {
     const had = state.selectedCity || state.selectedState != null;
+    dropCountyHighlight();
     state.selectedCity = null;
     state.selectedState = null;
     app.panels.close();
-    if (had) announce("Selection closed.");
+    if (had) announce(t("map.announceClosed"));
     afterSelect();
   }
 
@@ -665,30 +688,85 @@ async function main() {
     if (b) b.innerHTML = html;
     return b;
   };
-  setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">Share</span>`);
+  setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">${esc(t("topbar.share"))}</span>`);
   setBtn("btn-help", icon("help", "?", { size: 15 }));
-  setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">Almanac</span>`);
+  setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">${esc(t("topbar.almanac"))}</span>`);
+  // A neutral emblem (a mountain from the icon set) in the top bar.
+  const emblem = document.querySelector(".brand-emblem");
+  if (emblem) emblem.innerHTML = icon("l-altitude", "▲", { size: 15 });
   const searchIc = document.querySelector(".search-ic");
   if (searchIc) searchIc.innerHTML = icon("search", "🔍", { size: 14 });
-  document.querySelector(".search-kbd")?.setAttribute("title", "Press / or Ctrl K to search");
-
-  const search = initSearch({
-    cities,
-    states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population })),
-    onPick(r) {
-      if (r.kind === "city") selectCity(r.city, { fly: true });
-      else selectState(r.index, { fly: true });
-    },
-  });
+  document.querySelector(".search-kbd")?.setAttribute("title", t("topbar.kbdTitle"));
 
   const toastEl = document.getElementById("toast");
   let toastTimer = 0;
-  const toast = (msg) => {
+  const toast = (msg, ms = 1800) => {
     toastEl.textContent = msg;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), 1800);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
   };
+
+  // Municipalities (world.json counties): the cells whose centre lies in each one, for framing and outlining.
+  let countyCells = null;
+  const cellsOfCounty = (k) => {
+    if (!countyCells) {
+      countyCells = new Map();
+      const cc = w.raw.county;
+      for (let i = 0; i < w.grid.size; i++) {
+        if (!(cc[i] >= 0) || !(w.raw.owner[i] >= 0)) continue;
+        if (!countyCells.has(cc[i])) countyCells.set(cc[i], []);
+        countyCells.get(cc[i]).push(i);
+      }
+    }
+    return countyCells.get(k) || [];
+  };
+  // A municipality from the search: open its city's panel (or its province's, when its local labour system is
+  // centred outside the regions), fly to its own hex and outline its hexes until the selection changes.
+  async function selectCounty(k) {
+    const info = w.raw.counties[k];
+    if (!info) return;
+    const cd = await app.loadCounties?.().catch(() => null);
+    const col = (name) => (cd?.columns ? cd.columns.indexOf(name) : -1);
+    const row = cd?.rows?.[k] && cd.rows[k][col("geoid")] === info.geoid ? cd.rows[k] : cd?.rows?.find((r) => r[col("geoid")] === info.geoid);
+    const cells = cellsOfCounty(k);
+    let cell = row && col("cell") >= 0 && Number.isInteger(row[col("cell")]) ? row[col("cell")] : -1;
+    if (cell < 0 && cells.length) {
+      // the hex nearest the centre of the municipality's hexes
+      const mx = cells.reduce((a, i) => a + w.grid.cx(i), 0) / cells.length, my = cells.reduce((a, i) => a + w.grid.cy(i), 0) / cells.length;
+      cell = cells.reduce((b, i) => (Math.hypot(w.grid.cx(i) - mx, w.grid.cy(i) - my) < Math.hypot(w.grid.cx(b) - mx, w.grid.cy(b) - my) ? i : b), cells[0]);
+    }
+    const cbsa = row && col("cbsa") >= 0 ? row[col("cbsa")] : null;
+    const city = cbsa ? cityById.get(String(cbsa)) : null;
+    const abbr = row && col("state") >= 0 ? row[col("state")] : null;
+    let prov = cell >= 0 ? w.raw.owner[cell] : -1;
+    if (abbr) { const p = w.raw.states.findIndex((s) => s.abbr === abbr); if (p >= 0) prov = p; }
+    if (city) selectCity(city, { fly: false });
+    else if (prov >= 0) selectState(prov, { fly: false });
+    if (cell >= 0) flyToVisible(w.grid.cx(cell), w.grid.cy(cell), Math.min(cam.maxScale, Math.max(cam.scale, 1.1 * HEX_K)));
+    const ring = new Set(cells.length ? cells : cell >= 0 ? [cell] : []);
+    if (ring.size) {
+      countyHighlight = { cells: ring, color: "#ffe08a" };
+      state.highlight = countyHighlight;
+      requestDraw();
+    }
+    toast(city ? t("search.pickedInCity", { name: info.name, city: city.name })
+      : t("search.pickedInProvince", { name: info.name, province: prov >= 0 ? stateName(prov) : "" }), 3500);
+    announce(t("map.announceSelectedShort", { name: info.name }));
+  }
+
+  const search = initSearch({
+    cities,
+    states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population, region: states?.[i]?.region_name || s.region_name || "" })),
+    counties: w.raw.counties || [],
+    // counties.json is loaded on the first use of the search (alternative names, residents, city): the first paint stays light
+    loadCounties: () => app.loadCounties(),
+    onPick(r) {
+      if (r.kind === "city") selectCity(r.city, { fly: true });
+      else if (r.kind === "county") selectCounty(r.index);
+      else selectState(r.index, { fly: true });
+    },
+  });
   ui = createUi(app, {
     toast,
     // A dock opened, closed or changed width: the usable map area changed.
@@ -791,7 +869,7 @@ async function main() {
     beforeCopy: () => url.flush(),
     fileName: () => {
       const sel = shareInfo().selection;
-      return `united-states-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
+      return `${t("share.fileStem")}-${state.lens?.id || t("share.fileTerrain")}${sel ? "-" + slug(sel.name) : ""}.png`;
     },
     onToast: toast,
   });
@@ -824,7 +902,7 @@ async function main() {
   const resBtn = document.getElementById("btn-res");
   if (resBtn) {
     resBtn.hidden = !w.resources;
-    resBtn.innerHTML = `${icon("resources", "⛏️", { size: 15 })}<span>Resources</span>`;
+    resBtn.innerHTML = `${icon("resources", "⛏️", { size: 15 })}<span>${esc(t("lenses.resources"))}</span>`;
     const sync = () => {
       resBtn.classList.toggle("active", state.showResources);
       resBtn.setAttribute("aria-pressed", String(state.showResources));
@@ -843,7 +921,7 @@ async function main() {
       const on = !document.body.classList.contains("minimap-on");
       document.body.classList.toggle("minimap-on", on);
       mmBtn.setAttribute("aria-pressed", String(on));
-      mmBtn.setAttribute("aria-label", on ? "Hide the minimap" : "Show the minimap");
+      mmBtn.setAttribute("aria-label", t(on ? "map.minimapHide" : "map.minimapShow"));
       minimap.draw();
     };
   }
@@ -1146,6 +1224,10 @@ async function main() {
     if (!dataLoads.has(name)) {
       dataLoads.set(name, loadJSON(name, true).then((d) => {
         app.data[name] = d ?? null;
+        if (name === "neighbours") {
+          w.neighbours = neighbourLabels(d);
+          if (w.neighbours?.length) { cache.key = null; requestDraw(); }
+        }
         events.emit("data", { name, data: app.data[name] });
         return app.data[name];
       }));
@@ -1280,5 +1362,5 @@ main().catch((err) => {
   const el = document.getElementById("loading");
   if (!el) return;
   el.classList.add("error");
-  el.textContent = `Could not load the map data (${err.message}). Run "uv run python -m pipeline all" and serve web/ over HTTP.`;
+  el.textContent = t("loadError", { message: err.message });
 });

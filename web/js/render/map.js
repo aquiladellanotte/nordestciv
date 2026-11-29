@@ -208,6 +208,13 @@ export function drawStatic(ctx, vp, w, opts) {
   // 7. Sea mist around the edges of the known world.
   upTo(Z.FOG);
   if (opts.edgeFog !== false) drawEdgeFog(ctx, vp, W, H);
+  // (fork) The neighbouring regions and countries, named dimly on the fog (w.neighbours, set by main.js).
+  if (w.neighbours?.length && opts.labels !== false) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawNeighbourLabels(ctx, vp, w, Rpx);
+    ctx.restore();
+  }
   lap("fog");
 
   // 8. Screen-space bits: resources, then the big state names.
@@ -634,6 +641,42 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     }
     ctx.restore();
   }
+}
+
+// --- neighbour names on the fog (screen space) ------------------------------------------------------------------
+// Like the province names, but smaller, italic and dim, as if under the fog. A name is dropped when any part of it
+// would lie over land of the two regions, so it never covers the mapped area.
+export function drawNeighbourLabels(ctx, vp, w, Rpx) {
+  const { s } = vp;
+  const fade = 1 - smoothstep(13, 22, Rpx); // gone when zoomed in, like the province names
+  if (fade < 0.02) return;
+  const px = Math.max(10, Math.min(19, 4.2 * s));
+  const owner = w.raw.owner;
+  const onRegions = (x, y) => {
+    const i = w.grid.cellAt(x, y);
+    return i >= 0 && owner[i] >= 0;
+  };
+  const spaced = "letterSpacing" in ctx;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.font = `italic ${px.toFixed(1)}px ${LABEL_FONT}`;
+  if (spaced) ctx.letterSpacing = `${(px * 0.18).toFixed(1)}px`;
+  for (const n of w.neighbours) {
+    const text = String(n.name).toUpperCase();
+    const sx = (n.x - vp.x0) * s, sy = (n.y - vp.y0) * s;
+    if (sx < -300 || sy < -50 || sx > vp.cssW + 300 || sy > vp.cssH + 50) continue;
+    const half = (ctx.measureText(text).width / 2 + 4) / s, hh = (px * 0.45) / s;
+    let clash = false;
+    for (const fx of [-1, -0.5, 0, 0.5, 1]) for (const fy of [-1, 0, 1]) if (onRegions(n.x + fx * half, n.y + fy * hh)) clash = true;
+    if (clash) continue;
+    ctx.lineWidth = Math.max(1.5, px * 0.12);
+    ctx.strokeStyle = `rgba(20,30,40,${0.35 * fade})`;
+    ctx.fillStyle = `rgba(232,238,244,${0.5 * fade})`;
+    ctx.strokeText(text, sx, sy);
+    ctx.fillText(text, sx, sy);
+  }
+  if (spaced) ctx.letterSpacing = "0px";
 }
 
 // --- per-frame overlay ------------------------------------------------------------------------------------------
