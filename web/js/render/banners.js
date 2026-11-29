@@ -14,7 +14,9 @@
 // De-cluttering: the selected and hovered cities go first, then cities by population, down to a population floor
 // that falls with zoom and a count budget that scales with the screen area. Only the biggest few cities in view
 // (plus the selected and hovered ones) get the yield tier. Plates keep a margin from each other, so they never sit
-// edge to edge. state.bannerFocus fades every other banner (see drawBanners).
+// edge to edge. A plate that collides (after dropping its yield tier) tries a few other spots before it is left out:
+// below its city with the pointer flipped up, then shifted sideways above or below with the pointer at the plate's end;
+// in every spot the pointer stays right over the city. state.bannerFocus fades every other banner (see drawBanners).
 //
 // Each banner is painted once into an offscreen sprite (per city, layout, selection and device scale) and then
 // blitted, so panning costs one drawImage per banner.
@@ -53,6 +55,9 @@ const TIER_AREA = 250000; // ...and one per this many square px of screen, so a 
 const GAP_X = 5, GAP_Y = 4; // collision margin on each side, so placed plates stay 10px / 8px apart
 const EDGE = 8; // plates of on-screen cities stay this far inside the screen edges
 const FOCUS_FADE = 0.35; // alpha of the other banners while state.bannerFocus is set
+// Where a plate goes when its default spot (centred above its city) is taken, in order of preference.
+const SPOTS = [{ below: true }, { side: 1 }, { side: -1 }, { below: true, side: 1 }, { below: true, side: -1 }];
+const SIDE_PTR = 12; // css px from the plate's end to the pointer of a sideways-shifted plate
 
 // Frame metals: [top, middle, bottom]
 const BRONZE = ["#ecd08a", "#a8833f", "#4f3a1b"];
@@ -323,7 +328,7 @@ function paintTab(ctx, ox, oy, W, badge) {
 /**
  * Paint one banner with its upper-left plate corner at (ox, oy). W = plate width, H = total height (both tiers).
  */
-function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = null, badge = null }) {
+function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = null, badge = null, below = false }) {
   const NH = L.h;
   if (badge) paintTab(ctx, ox, oy, W, badge); // first: the plate covers its foot
   const metal = selected ? GOLD : BRONZE;
@@ -355,14 +360,15 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
     ctx.restore();
   }
 
-  // pointer down to the city
+  // pointer down to the city (up, for a plate placed below its city: it fits in the sprite's top margin, PAD > POINTER)
   const pcx = ox + (ptr == null ? W / 2 : ptr);
+  const pb = below ? oy + 1 : bottom - 1, pt = below ? oy - POINTER : bottom + POINTER;
   ctx.beginPath();
-  ctx.moveTo(pcx - 4.5, bottom - 1);
-  ctx.lineTo(pcx + 4.5, bottom - 1);
-  ctx.lineTo(pcx, bottom + POINTER);
+  ctx.moveTo(pcx - 4.5, pb);
+  ctx.lineTo(pcx + 4.5, pb);
+  ctx.lineTo(pcx, pt);
   ctx.closePath();
-  ctx.fillStyle = vGrad(ctx, bottom - 1, bottom + POINTER, [metal[1], metal[2]]);
+  ctx.fillStyle = vGrad(ctx, Math.min(pb, pt), Math.max(pb, pt), [metal[1], metal[2]]);
   ctx.fill();
   ctx.lineWidth = 0.8;
   ctx.strokeStyle = INK;
@@ -618,10 +624,24 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const tierOk = pinned || city === hov || (focus != null ? focused : tiers < tierMax);
     let tiered = showYields && m.parts.length > 0 && tierOk;
     const badge0 = badges && showYields ? badgeFor(badges, city) : null;
-    let width, height, x, y, rect, ptr, tab;
-    const layout = () => {
+    let width, height, x, y, rect, ptr, tab, below = false;
+    // spot: null = the default (centred above the city); else {below, side}: below the city (pointer up) and/or
+    // shifted sideways (side 1 = the plate runs right of the city, -1 = left) with the pointer at the plate's end.
+    const layout = (spot = null) => {
       width = Math.ceil(tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
       height = L.h + (tiered ? L.yieldH - 2 : 0);
+      below = !!spot?.below;
+      if (spot) {
+        ptr = spot.side ? (spot.side > 0 ? SIDE_PTR : width - SIDE_PTR) : Math.round(width / 2);
+        x = Math.round(sx - ptr);
+        const lift = Math.max(10, Rpx * (cityIsDot(city, Rpx) ? 0.55 : 0.75));
+        y = below ? Math.round(sy + Math.max(8, Rpx * 0.6) + POINTER) : Math.round(sy - lift - height);
+        tab = 0;
+        rect = below
+          ? { x: x - GAP_X, y: y - POINTER - GAP_Y, w: width + 2 * GAP_X, h: height + POINTER + 2 * GAP_Y }
+          : { x: x - GAP_X, y: y - GAP_Y, w: width + 2 * GAP_X, h: height + POINTER + 2 * GAP_Y };
+        return;
+      }
       x = Math.round(sx - width / 2);
       // A city near the screen edge keeps its whole plate on screen; the pointer still aims at the city.
       ptr = null;
@@ -642,7 +662,13 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       tiered = false; // no room for the yield row: try the one-line plate
       layout();
     }
-    if (blocked(rect)) continue;
+    // Still blocked: try the other spots in order (the one-line plate only), each wholly inside the screen and with the
+    // pointer over the city, before leaving the plate out.
+    if (blocked(rect)) {
+      tiered = false;
+      const fits = () => !blocked(rect) && x >= bx0 + EDGE && x + width <= bx1 - EDGE && y - POINTER >= EDGE && y + height + POINTER <= cam.h - EDGE;
+      if (!SPOTS.some((spot) => (layout(spot), fits()))) continue;
+    }
     placed.push(rect);
     const onScreen = x + width > 0 && x < cam.w && y + height > 0 && y < cam.h;
     if (!pinned && onScreen) {
@@ -655,8 +681,8 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const dimmed = !selected && w.dim && w.dim[city.cell];
     const alpha = Math.min(focused || city === hov ? 1 : FOCUS_FADE, dimmed ? 0.5 : 1);
     const badge = tab ? badge0 : null;
-    const flags = { selected, showYields: tiered, ptr, badge };
-    const key = `${city.id}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}`;
+    const flags = { selected, showYields: tiered, ptr, badge, below };
+    const key = `${city.id}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${below ? "b" : ""}|${badge ? `${badge.label}|${badge.color}` : ""}`;
     const sp = bannerSprite(key, m, L, col, width, height, scale, flags);
     if (alpha < 1) ctx.globalAlpha = alpha;
     if (sp) {
