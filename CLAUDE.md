@@ -130,6 +130,13 @@ Decisi il 29 novembre 2026, dopo la Fase 3:
 - Anno del turismo: 2025, con l'avvertenza di ISTAT sugli affitti privati.
 - Frane e alluvioni: due lenti distinte (undici lenti in tutto).
 
+Decisi il 29 novembre 2026, dopo la Fase 4:
+
+- La storia del ramo con gli anni presi dall'elenco UNESCO non si riscrive.
+- Reddito medio dichiarato: diviso per tutti i contribuenti, come nella scheda della fonte.
+- Densità: la mappa usa la terra dell'esagono, la tabella la superficie ufficiale del comune; entrambe dichiarate.
+- Anno delle Dolomiti: ancora da decidere (Filippo ha chiesto chiarimenti).
+
 ## Note pratiche
 
 - Il mondo (`pipeline build world`) impiega circa 4 minuti: legge l'uso del suolo ai 10 m pieni in Python puro.

@@ -119,11 +119,9 @@ GitHub, contiene i nove anni presi dall'elenco: è stato corretto dal commit suc
 1. **Anno delle Dolomiti.** Tre strade: correggere la data su Wikidata, con una fonte (consigliata: al download
    successivo l'anno compare da solo); chiedere l'autorizzazione all'UNESCO (l'interruttore è pronto, spento);
    lasciare vuoto.
-2. **Storia del ramo `fase-4`.** Vuoi che tolga dalla storia il commit con gli anni presi dall'elenco UNESCO? Serve
-   un push forzato sul ramo di lavoro.
-3. **Reddito medio.** Va bene diviso per tutti i contribuenti?
-4. **Densità.** Va bene che mappa e tabella usino due superfici, dichiarate, oppure preferisci la superficie
-   ufficiale anche sulla mappa?
+2. **Storia del ramo `fase-4`.** Deciso il 29 novembre: non si riscrive.
+3. **Reddito medio.** Deciso: va bene diviso per tutti i contribuenti.
+4. **Densità.** Deciso: vanno bene le due superfici, dichiarate.
 
 **Prima della Fase 5**
 
