@@ -24,6 +24,7 @@ never shown on the map.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -314,8 +315,6 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     """resources.json: shape, sites on land of the regions, the threshold, ODbL, plants per type, coverage of
     OpenStreetMap's capacity tag and the JRC cross-check (NOTE lines). The core shape and the summary are also
     checked by pipeline/check.py."""
-    import json
-
     path = Path(web_dir) / "resources.json"
     if not path.exists():
         return [("NOTE", "resources.json not built (optional; run: build resources)")]
