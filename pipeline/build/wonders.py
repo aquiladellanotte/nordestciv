@@ -29,14 +29,21 @@ from pathlib import Path
 
 from ..core.geo import MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import HexGrid
-from ..core.paths import WEB_DATA
-from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.paths import INTERIM, WEB_DATA
+from ..core.store import load_interim, load_interim_payload, save_interim, write_web
 from ..sources.wikidata_sites import is_component_id, site_key
 
 REQUIRES = ["_world", "istat_boundaries", "wikidata_sites", "unesco_whc", "euap", "mur_ustat", "wikidata_comuni",
             "cities.json"]
-PRODUCES = ["wonders.json"]
-SOURCES = ["wikidata_sites", "unesco_whc", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"]
+PRODUCES = ["wonders.json", "_wonders_check"]
+SOURCES = ["wikidata_sites", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"]
+
+# The official World Heritage List (`unesco_whc`) may NOT be republished: whc.unesco.org's terms require "prior
+# written authorization" for "any republication ... of any UNESCO/WHC data". With this off (the default) nothing
+# from it reaches web/data: it is only a cross-check, written to the `_wonders_check` interim for check(), and a
+# UNESCO wonder shows Wikidata's year (CC0) only where it equals the official one. Turn it on (the official year is
+# then published, and unesco_whc cited) ONLY after the project owner has UNESCO's written authorization.
+PUBLISH_UNESCO_YEAR = False
 
 TOTAL = 40  # wonders in all: every UNESCO site, N_PARKS parks, every university, then cultural properties
 N_PARKS = 10
@@ -50,6 +57,13 @@ KINDS = {"natural", "recreation", "coastal", "monument", "university", "landmark
 RULE_ORDER = ["unesco", "park", "university", "landmark"]
 RULE_SOURCE = {"unesco": "wikidata_sites", "park": "euap", "university": "mur_ustat", "landmark": "wikidata_sites"}
 
+UNESCO_YEAR_OFF = (
+    "L'anno di iscrizione è quello di Wikidata e si mostra solo dove coincide con quello della Lista del patrimonio "
+    "mondiale ufficiale dell'UNESCO, che si consulta come riscontro e non si ripubblica, perché le sue condizioni d'uso "
+    "chiedono un'autorizzazione scritta. Dove i due anni non coincidono l'anno non è indicato."
+)
+UNESCO_YEAR_ON = ("L'anno di iscrizione viene dalla Lista del patrimonio mondiale del Centro del patrimonio mondiale "
+                  "UNESCO, ripubblicata con la sua autorizzazione scritta.")
 PLACE_TEXT = (
     "Un luogo conta come dentro le due regioni se l'esagono che contiene il suo punto è terra del Veneto o del "
     "Trentino-Alto Adige; un punto su un esagono d'acqua dentro i confini delle due regioni (laguna, lago) passa "
@@ -186,8 +200,8 @@ def site_groups(items: list[dict]) -> dict[str, dict]:
 def unesco_sites(loc, items: list[dict], official: dict | None = None) -> tuple[list[dict], set[str]]:
     """(wonders, Wikidata items taken). A site counts when one of its components, or the site's own point, is in the
     two regions. Position: the component in the regions with the most sitelinks (ties: lower item number); without
-    one, the site's own point. Ranked by UNESCO site number. `official`: {site number: unesco_whc site}; the year of
-    inscription comes from there (null for a site the list lacks); Wikidata's is kept as `year_wikidata`."""
+    one, the site's own point. Ranked by UNESCO site number. `official`: {site number: unesco_whc site}, for the year
+    (see `site_year`)."""
     official = official or {}
     out, taken = [], set()
     for key, g in sorted(site_groups(items).items(), key=lambda kv: int(kv[0])):
@@ -207,8 +221,7 @@ def unesco_sites(loc, items: list[dict], official: dict | None = None) -> tuple[
             "id": f"unesco-{key}", "name": name or (site or rep)["item"], "short": name or (site or rep)["item"],
             "kind": "natural" if crit and set(crit) <= NATURAL_CRITERIA else "landmark",
             "rule": "unesco", "rank": None,
-            "metrics": {"unesco_id": key, "wikidata": site["item"] if site else None, "year": (official.get(key) or {}).get("year"),
-                        "year_wikidata": wd_years[0] if wd_years else None,
+            "metrics": {"unesco_id": key, "wikidata": site["item"] if site else None, **site_year(wd_years[0] if wd_years else None, (official.get(key) or {}).get("year")),
                         "criteria": crit, "components": len(comps), "components_inside": len(inside),
                         "placed_at": rep["item"], "placed_at_name": label(rep["labels"])[0],
                         "label": lang if site else None},
@@ -375,6 +388,17 @@ def landmarks(loc, items: list[dict], admitted_names: dict, soft: set[str], hard
     return out, stats
 
 
+def site_year(wikidata: int | None, official: int | None, publish_official: bool | None = None) -> dict:
+    """{year, year_source?} of a UNESCO wonder. Switch off: Wikidata's year only where it equals the official list's,
+    else null (missing on either side, or different). Switch on (`PUBLISH_UNESCO_YEAR`): the official year."""
+    on = PUBLISH_UNESCO_YEAR if publish_official is None else publish_official
+    if on:
+        return {"year": official, "year_source": "unesco_whc"} if official is not None else {"year": None}
+    if wikidata is not None and wikidata == official:
+        return {"year": wikidata, "year_source": "wikidata"}
+    return {"year": None}
+
+
 def official_crosscheck(loc, official: dict, found: list[str]) -> dict:
     """The sites of the official list with a point (component `poi` or the site's own point) in the two regions, by
     the same position rule as the wonders, against the site numbers found through Wikidata. Reported, never used to
@@ -397,7 +421,7 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
           n_eligible_parks: int) -> list[dict]:
     return [
         {"id": "unesco", "kind": "landmark", "kinds": ["natural", "landmark"], "year": None,
-         "sources": ["wikidata_sites", "unesco_whc"],
+         "sources": ["wikidata_sites", "unesco_whc"] if PUBLISH_UNESCO_YEAR else ["wikidata_sites"],
          "text": f"I {counts['unesco']} siti del patrimonio mondiale UNESCO che hanno il sito stesso o almeno una sua "
                  "componente nelle due regioni, secondo Wikidata (identificativo UNESCO, proprietà P757). Una sola "
                  "meraviglia per sito: le componenti di un sito seriale (le Dolomiti, le ville palladiane) e i "
@@ -405,8 +429,8 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
                  "nelle due regioni con più pagine nei progetti Wikimedia (sitelinks di Wikidata); se il sito non ha "
                  "componenti, sul suo "
                  "punto. I siti naturali (soli criteri UNESCO dal vii al x) sono meraviglie naturali, gli altri beni "
-                 "culturali. In ordine di numero UNESCO. L'anno di iscrizione viene dalla Lista del patrimonio mondiale "
-                 "del Centro del patrimonio mondiale UNESCO. " + PLACE_TEXT + " " + NAME_TEXT},
+                 "culturali. In ordine di numero UNESCO. " + (UNESCO_YEAR_ON if PUBLISH_UNESCO_YEAR else UNESCO_YEAR_OFF)
+                 + " " + PLACE_TEXT + " " + NAME_TEXT},
         {"id": "park", "kind": "natural", "kinds": ["natural"], "year": EUAP_YEAR, "sources": ["euap"],
          "text": f"I {counts['park']} parchi più estesi tra i {n_eligible_parks} parchi nazionali e parchi naturali "
                  "regionali o provinciali con terra nelle due regioni, secondo l'Elenco ufficiale delle aree protette "
@@ -463,9 +487,10 @@ def build() -> None:
     n_parks = len(p) + len(more_parks)
     doc = {
         "version": 1,
-        "vintage": {"unesco": wd_p.get("vintage"), "unesco_list": whc_p.get("vintage"), "parks": euap_p.get("vintage"), "universities": mur_p.get("vintage"),
+        "vintage": {"unesco": wd_p.get("vintage"), **({"unesco_list": whc_p.get("vintage")} if PUBLISH_UNESCO_YEAR else {}),
+                    "parks": euap_p.get("vintage"), "universities": mur_p.get("vintage"),
                     "landmarks": wd_p.get("vintage")},
-        "sources": SOURCES,
+        "sources": SOURCES[:1] + ["unesco_whc"] + SOURCES[1:] if PUBLISH_UNESCO_YEAR else SOURCES,
         "rules": rules(counts, wd["sitelinks_floor"], wd["admitted"], wd["excluded_soft"], wd["excluded_hard"],
                        ", ".join(mur["years"]) or None, n_parks),
         "national": {"unesco_sites": len(u), "parks_eligible": n_parks,
@@ -473,10 +498,21 @@ def build() -> None:
                      "enrolled": sum(x["enrolled"] or 0 for x in mur["universities"]) if all(
                          x["enrolled"] is not None for x in mur["universities"]) else None,
                      "enrolled_year": ", ".join(mur["years"]) or None},
-        "unesco_check": official_crosscheck(loc, official, [x["metrics"]["unesco_id"] for x in u]),  # (fork)
         "wonders": w,
     }
     write_web("wonders.json", doc)
+    # Our own verification against the official list: an interim, never web/data (see PUBLISH_UNESCO_YEAR).
+    wd_year = {}
+    for key, g in site_groups(wd["unesco"]).items():
+        ys = sorted(int(x[:4]) for x in (g["site"] or {}).get("start") or [] if x[:4].isdigit())
+        wd_year[key] = ys[0] if ys else None
+    save_interim("_wonders_check", {
+        "publish_unesco_year": PUBLISH_UNESCO_YEAR,
+        "years": {x["metrics"]["unesco_id"]: {"wikidata": wd_year.get(x["metrics"]["unesco_id"]),
+                                              "official": (official.get(x["metrics"]["unesco_id"]) or {}).get("year")}
+                  for x in u},
+        "crosscheck": official_crosscheck(loc, official, [x["metrics"]["unesco_id"] for x in u]),
+    })
     print(f"    {len(w)} wonders: {dict(counts)}; landmark quota {quota}, last at {stats['last_sitelinks']} sitelinks")
     print(f"    UNESCO: " + "; ".join(f"{x['metrics']['unesco_id']} {x['name']} ({x['metrics']['components_inside']} "
                                      f"of {x['metrics']['components']} components inside)" for x in u))
@@ -500,6 +536,16 @@ def _load(web_dir: Path, name: str):
 
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _verification(web_dir: Path) -> dict | None:
+    """The builder's own cross-check with the official UNESCO list (`_wonders_check`), which may not be published and
+    so lives in data/interim, not web/data. Found next to the shipped web/data only (web/data -> data/interim): a test
+    pointing check() at a synthetic web_dir gets None."""
+    if Path(web_dir).resolve() != WEB_DATA.resolve():
+        return None
+    p = INTERIM / "_wonders_check.json"
+    return json.loads(p.read_text())["data"] if p.exists() else None
 
 
 def check(web_dir) -> list[tuple[str, str]]:
@@ -618,11 +664,37 @@ def check(web_dir) -> list[tuple[str, str]]:
     if sites:
         out.append(("NOTE", "UNESCO sites found (compare with the official list): " + "; ".join(
             f"{(x.get('metrics') or {}).get('unesco_id')} {x.get('name')}" for x in sites)))
-        diff = [(m.get("unesco_id"), m.get("year_wikidata"), m.get("year")) for x in sites for m in [x.get("metrics") or {}]
-                if m.get("year_wikidata") != m.get("year")]
-        out.append(("NOTE", "UNESCO year of inscription, Wikidata against the official list: "
-                    + ("; ".join(f"{i}: Wikidata {a}, UNESCO {b}" for i, a, b in diff) if diff else "no difference")))
-    cc = d.get("unesco_check")
+    # Published years: with the switch off, only Wikidata's (year_source "wikidata"), never a value from the list.
+    on = "unesco_whc" in ((rules.get("unesco") or {}).get("sources") or [])
+    wrong = []
+    if sites:
+        wrong = [x.get("id") for x in sites for m in [x.get("metrics") or {}]
+                 if m.get("year") is not None and m.get("year_source") != ("unesco_whc" if on else "wikidata")]
+        if "year_wikidata" in str([x.get("metrics") for x in sites]) or (not on and "unesco_check" in d):
+            wrong.append("year_wikidata / unesco_check must not be published")
+    verification = _verification(web_dir)
+    if sites and verification is not None:
+        years = verification.get("years") or {}
+        for x in sites:
+            m, v = x.get("metrics") or {}, years.get((x.get("metrics") or {}).get("unesco_id"), {})
+            if not on and m.get("year") is not None and not (m["year"] == v.get("wikidata") == v.get("official")):
+                wrong.append(f"{x.get('id')}: year {m['year']} is not Wikidata's year agreeing with the official list")
+    if sites:
+        out.append(("FAIL" if wrong else "PASS",
+                    "wonders.json: UNESCO years " + ("from the official list (published with authorization)" if on else
+                                                    "are Wikidata's, shown only where they agree with the official "
+                                                    "list; nothing from the list is published")
+                    + (f" (not: {wrong[:4]})" if wrong else "")))
+    if verification is None:
+        out.append(("NOTE", "UNESCO cross-check not available (data/interim/_wonders_check.json missing)"))
+    else:
+        diff = [(i, v.get("wikidata"), v.get("official")) for i, v in sorted((verification.get("years") or {}).items(),
+                                                                             key=lambda kv: int(kv[0]))
+                if v.get("wikidata") != v.get("official")]
+        out.append(("NOTE", "UNESCO year of inscription, Wikidata against the official list (own verification, not "
+                    "published): " + ("; ".join(f"{i}: Wikidata {a}, UNESCO {b}" for i, a, b in diff) if diff
+                                      else "no difference")))
+    cc = (verification or {}).get("crosscheck")
     if isinstance(cc, dict):
         out.append(("NOTE", f"UNESCO cross-check: {len(cc.get('official_in_regions') or [])} sites of the official list "
                     f"have a point in the two regions, {len(cc.get('found') or [])} were found through Wikidata; only in "

@@ -121,9 +121,12 @@ Decisi il 29 novembre 2026, dopo la Fase 3:
 - Soglia minima dei distretti: Filippo l'ha lasciata al giudizio di chi lavora («se ha senso»). Applicata: un
   distretto ha almeno 250 addetti. È una deroga a SPEC §6, che chiede di copiare le soglie dell'originale.
 - Coordinate dei porti: da Wikidata (CC0); UN/LOCODE si toglie.
-- Anno di iscrizione dei siti UNESCO: dall'elenco ufficiale in XML, scaricato da Filippo da `whc.unesco.org` e
-  consegnato a mano il 29 novembre (il sito respinge la pipeline). È l'unica fonte che non passa da un download di
-  `fetch.py`: il manifest la registra come file consegnato, con impronta e data.
+- Anno di iscrizione dei siti UNESCO: Filippo ha consegnato l'elenco ufficiale in XML di `whc.unesco.org`. **Non
+  applicata come decisa**: le condizioni d'uso del sito chiedono un'autorizzazione scritta per ripubblicarne i dati.
+  In attesa della scelta di Filippo, l'anno mostrato è quello di Wikidata solo dove coincide con l'elenco ufficiale,
+  che serve da riscontro e non entra in `web/data/` (interruttore `PUBLISH_UNESCO_YEAR` in `wonders.py`, spento).
+  La pipeline poi è riuscita a scaricare lo stesso file, identico; il meccanismo dei file consegnati a mano
+  (`data/manual/`, `Source.download_or_manual`) resta per le fonti che respingono i client automatici.
 - Anno del turismo: 2025, con l'avvertenza di ISTAT sugli affitti privati.
 - Frane e alluvioni: due lenti distinte (undici lenti in tutto).
 
@@ -137,9 +140,9 @@ Decisi il 29 novembre 2026, dopo la Fase 3:
 - Distretti: regole, soglie e tabella settore → soprannome in `docs/DISTRETTI.md`; costanti in testa a
   `pipeline/build/districts.py`. Le prove di plausibilità di SPEC §6 sono righe di `pipeline check`.
 - Meraviglie: quote e tetto per esagono in testa a `pipeline/build/wonders.py`. L'anno di iscrizione UNESCO è `null`
-  di proposito (vedi `docs/FONTI.md`, aggiornamento della Fase 3): non riempirlo da Wikidata.
+  di proposito solo dove Wikidata e l'elenco ufficiale non coincidono (oggi le Dolomiti).
 - Wikidata: il servizio ufficiale limita le richieste (429); la pipeline passa alla copia QLever e lo registra.
-- `whc.unesco.org` risponde 403 da questo ambiente: non aggirarlo.
+- `whc.unesco.org`: i suoi dati non si ripubblicano (condizioni d'uso). Niente che venga da `unesco_whc` entra in `web/data/`.
 - Prove nel browser: Playwright è già installato; le viste si aprono con l'indirizzo (`#at=x,y,zoom`, `#city=0525`,
   `#city=0525&view=city`, `#state=TN`). I 404 di `military.json`, `trade.json` e `counties.json` sono attesi.
 - L'API ISTAT (`esploradati.istat.it`) blocca per 1–2 giorni chi supera 5 richieste al minuto: la pipeline impone

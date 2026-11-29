@@ -4,6 +4,7 @@ cap), the parsers of their sources (MUR page matrix, EUAP GML, WFS exception rep
 
 import copy
 import json
+from collections import Counter
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -74,7 +75,8 @@ class UnescoTest(unittest.TestCase):
         v = by["394"]
         self.assertEqual((v["name"], v["metrics"]["wikidata"], v["metrics"]["placed_at"], v["cell"]),
                          ("Venezia e la sua laguna", "Q11352141", "Q641", 6))
-        self.assertEqual((v["metrics"]["year"], v["metrics"]["year_wikidata"], v["kind"]), (None, 1987, "landmark"))
+        self.assertEqual((v["metrics"]["year"], v["kind"]), (None, "landmark"))  # no official year to agree with
+        self.assertNotIn("year_wikidata", v["metrics"])
         self.assertEqual(by["797"]["metrics"]["wikidata"], "Q3678423")
         self.assertEqual(by["797"]["name"], "Centro storico di Verona")  # capitalised Italian label
         vi = by["712"]
@@ -397,6 +399,10 @@ class WondersCheckTest(unittest.TestCase):
             "county": lambda d: d["wonders"][0].update(county="099999"),
             "state": lambda d: d["wonders"][0].update(state="ZZ"),
             "rule order": lambda d: d["wonders"].reverse(),
+            "official year published": lambda d: d["wonders"][0]["metrics"].update(year=2009, year_source="unesco_whc"),
+            "year without its source": lambda d: d["wonders"][0]["metrics"].update(year=1998),
+            "wrong year kept": lambda d: d["wonders"][0]["metrics"].update(year_wikidata=1998),
+            "list block published": lambda d: d.update(unesco_check={}),
         }
         for what, change in cases.items():
             doc = copy.deepcopy(good_doc())
@@ -436,13 +442,40 @@ class UnescoListTest(unittest.TestCase):
         official = {s["id"]: s for s in unesco_whc.parse_list(ET.fromstring(WHC))}
         items = [site_item("Q1", "1237rev", lon=11.0, criteria=["vii"], start=["1998-01-01"]),
                  site_item("Q2", "824", lon=12.0, start=["1997-01-01"])]
+        items.append(site_item("Q3", "394", lon=13.0, start=["1987-01-01"]))
         out, _ = W.unesco_sites(FakeLoc(), items, official)
         by = {w["metrics"]["unesco_id"]: w["metrics"] for w in out}
-        self.assertEqual((by["1237"]["year"], by["1237"]["year_wikidata"]), (2009, 1998))
-        self.assertEqual((by["824"]["year"], by["824"]["year_wikidata"]), (None, 1997))  # not in the list: null
+        self.assertEqual(by["1237"], {**by["1237"], "year": None})  # Wikidata 1998 against 2009: no year
+        self.assertNotIn("year_source", by["1237"])
+        self.assertEqual((by["824"]["year"]), None)  # not in the list: nothing to agree with
+        self.assertEqual((by["394"]["year"], by["394"]["year_source"]), (1987, "wikidata"))  # agreeing: Wikidata's
+        self.assertFalse(any("year_wikidata" in m for m in by.values()))
+        with mock.patch.object(W, "PUBLISH_UNESCO_YEAR", True):
+            on = {w["metrics"]["unesco_id"]: w["metrics"] for w in W.unesco_sites(FakeLoc(), items, official)[0]}
+        self.assertEqual((on["1237"]["year"], on["1237"]["year_source"]), (2009, "unesco_whc"))
+        self.assertEqual(on["824"]["year"], None)
         cc = W.official_crosscheck(FakeLoc(), official, ["824", "1237"])
         self.assertEqual(cc, {"official_in_regions": ["394", "1237", "9999"], "found": ["824", "1237"],
                               "only_official": ["394", "9999"], "only_wikidata": ["824"]})
+
+
+class SiteYearTest(unittest.TestCase):
+    def test_agree_and_differ(self):
+        self.assertEqual(W.site_year(1987, 1987, False), {"year": 1987, "year_source": "wikidata"})
+        self.assertEqual(W.site_year(1998, 2009, False), {"year": None})
+        self.assertEqual(W.site_year(None, 2009, False), {"year": None})
+        self.assertEqual(W.site_year(1997, None, False), {"year": None})
+        self.assertEqual(W.site_year(1998, 2009, True), {"year": 2009, "year_source": "unesco_whc"})
+        self.assertEqual(W.site_year(1998, None, True), {"year": None})
+
+    def test_switch_is_off_and_rule_text_follows_it(self):
+        self.assertFalse(W.PUBLISH_UNESCO_YEAR, "the official year needs UNESCO's written authorization")
+        off = W.rules(Counter(), 20, {"Q1": "edificio"}, {}, {}, "2024/2025", 16)[0]
+        self.assertEqual(off["sources"], ["wikidata_sites"])
+        self.assertIn("non si ripubblica", off["text"])
+        with mock.patch.object(W, "PUBLISH_UNESCO_YEAR", True):
+            on = W.rules(Counter(), 20, {"Q1": "edificio"}, {}, {}, "2024/2025", 16)[0]
+        self.assertEqual(on["sources"], ["wikidata_sites", "unesco_whc"])
 
 
 class CapAllRulesTest(unittest.TestCase):

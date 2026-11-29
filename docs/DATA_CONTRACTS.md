@@ -865,27 +865,29 @@ Built by `pipeline/build/military.py` from `mirta` (`sources/mirta.py`), `dmdc_p
 ### wonders.json (eager)
 
 **Adapted (Phase 3).** Built by `pipeline/build/wonders.py` from `wikidata_sites` (UNESCO sites and cultural
-properties), `unesco_whc` (the official World Heritage List: year of inscription, cross-check), `euap` (parks), `mur_ustat` (universities), `wikidata_comuni` (the seat's point) and `istat_boundaries`
-(the municipality at a point). About 25 kB, 40 wonders. Shape of the original; additions marked **(fork)**. Nothing
+properties), `euap` (parks), `mur_ustat` (universities), `wikidata_comuni` (the seat's point) and `istat_boundaries`
+(the municipality at a point). It also reads `unesco_whc` (the official World Heritage List) as a cross-check only:
+its terms require UNESCO's written authorization for any republication, so **nothing from it is written into
+web/data** while `PUBLISH_UNESCO_YEAR` (top of wonders.py, default false) is off; the comparison goes to the
+`_wonders_check` interim (`{publish_unesco_year, years: {site: {wikidata, official}}, crosscheck: {official_in_regions,
+found, only_official, only_wikidata}}`), which `check()` reports. About 25 kB, 40 wonders. Shape of the original; additions marked **(fork)**. Nothing
 is hand-picked: every rule and every wonder is `curated: false` (the original's curated landmark rule is dropped).
 
 ```jsonc
 {
   "version": 1,
-  "vintage": {"unesco": "Wikidata, consultato il …", "unesco_list": "UNESCO World Heritage Centre, …",
-              "parks": "EUAP, VI aggiornamento (2010)",
+  "vintage": {"unesco": "Wikidata, consultato il …", "parks": "EUAP, VI aggiornamento (2010)",
               "universities": "MUR-USTAT, iscritti a.a. 2024/2025, consultato il …", "landmarks": "Wikidata, …"},
-  "sources": ["wikidata_sites", "unesco_whc", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"],
+              // + "unesco_list" only with PUBLISH_UNESCO_YEAR on
+  "sources": ["wikidata_sites", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"],  // + "unesco_whc" if on
   "rules": [{"id": "unesco", "kind": "landmark", "kinds": ["natural", "landmark"], "year": null,
-             "sources": ["wikidata_sites", "unesco_whc"],   // (fork) the sources.json ids the rule draws on
+             "sources": ["wikidata_sites"],          // (fork) the sources.json ids the rule draws on (+ "unesco_whc" if on)
              "text": "I 9 siti del patrimonio mondiale UNESCO …"},   // Italian, quotable in the UI and the Almanac
             {"id": "park", "kind": "natural", "kinds": ["natural"], "year": 2010, "sources": ["euap"], "text": "…"},
             {"id": "university", "kind": "university", "kinds": ["university"], "year": null, "sources": ["mur_ustat"], "text": "…"},
             {"id": "landmark", "kind": "landmark", "kinds": ["landmark"], "year": null, "sources": ["wikidata_sites"], "text": "…"}],
   "national": {"unesco_sites": 9, "parks_eligible": 16, "universities": 6, "enrolled": 142972 | null,
                "enrolled_year": "2024/2025"},
-  "unesco_check": {"official_in_regions": ["394", …], "found": ["394", …],   // (fork) see the unesco bullet
-                   "only_official": [], "only_wikidata": []},
   "wonders": [{"id": "unesco-394", "name": "Venezia e la sua laguna", "short": "…",
                "kind": "natural|university|landmark",   // must be in its rule's `kinds`
                "rule": "unesco", "rank": 1,             // rank within its rule
@@ -914,15 +916,17 @@ in rule order (unesco, park, university, landmark); `rank` is 1-based within the
   lowest item number wins. A site counts when one of its components, or the site's own point, is in the regions.
   Position: the component in the regions with the most sitelinks (ties: lower item number), else the site's own
   point. Ranked by UNESCO site number. Name: the site item's Italian label (then German, English), first letter
-  capitalised. `metrics`: `{unesco_id, wikidata (the site item), year (`date_inscribed` of the official World
-  Heritage List, `unesco_whc`, joined by site number; null for a site the list lacks), year_wikidata (earliest start
-  time of the site item's World Heritage designation, P1435 = Q9259 / P580, or null: kept as evidence, never shown as
-  the year; it is wrong for the Dolomites), criteria: ["i", …], components (items of the site other than its own),
-  components_inside, placed_at (the item the wonder stands on), placed_at_name, label (language of the name)}`.
-  Components with identical coordinates count separately. `unesco_check` **(fork)**: the sites of the official list
-  with at least one point (`geolocations/poi`, or the site's own latitude/longitude) in the regions by the position
-  rule above, against the site numbers found through Wikidata, and both differences. It is reported by `check()`,
-  never used to change the result.
+  capitalised. `metrics`: `{unesco_id, wikidata (the site item), year, year_source?, criteria: ["i", …], components
+  (items of the site other than its own), components_inside, placed_at (the item the wonder stands on),
+  placed_at_name, label (language of the name)}`. `year`: Wikidata's year (earliest start time of the site item's
+  World Heritage designation, P1435 = Q9259 / P580; CC0), given **only where it equals** `date_inscribed` in the
+  official list (joined by site number), with `year_source: "wikidata"`; null (and no `year_source`) where the two
+  differ or either is missing (the Dolomites today). With `PUBLISH_UNESCO_YEAR` on (only after UNESCO's written
+  authorization) it is the official year, `year_source: "unesco_whc"`. A value known to be wrong is never published.
+  Components with identical coordinates count separately. The cross-check (in `_wonders_check`, not published): the
+  sites of the official list with at least one point (`geolocations/poi`, or the site's own latitude/longitude) in
+  the regions by the position rule above, against the site numbers found through Wikidata; it never changes the
+  result.
 * **park** (`kind` `natural`). EUAP types `PNZ` (national parks) and `PNR` (regional and provincial nature parks).
   A park has land in the regions when at least 10 % of the hexes whose centre lies in its polygon are land of the
   regions; `cells` are those land hexes (protected land; holes of the polygon excluded). The `N_PARKS` (10) largest
@@ -958,8 +962,11 @@ in rule order (unesco, park, university, landmark); `rank` is 1-based within the
   wonder's `source` is one of its rule's sources and an id of sources.json; ids unique, ranks unique per rule, rule
   order, cells land of the regions, county/cbsa/state known, `curated` false, every landmark wonder on a hex that
   held fewer than `PER_HEX` wonders of any rule before it in file order (hexes over the cap through rules 1-3 are a
-  NOTE); NOTEs list the UNESCO sites found, the sites whose Wikidata year differs from the official list's, and the
-  `unesco_check` comparison.
+  NOTE); with the switch off, a UNESCO wonder's year is null or Wikidata's with `year_source` "wikidata" (and, for
+  the shipped web/data, equal to both years in `_wonders_check`), and neither `year_wikidata` nor a cross-check block
+  is published (a FAIL otherwise). NOTEs list the UNESCO sites found and, from `_wonders_check` (read only next to the
+  shipped web/data: data/interim; a synthetic web_dir gets a NOTE that it is not available), the sites whose
+  Wikidata year differs from the official list's and the cross-check comparison.
 
 ### disasters.json (lazy)
 

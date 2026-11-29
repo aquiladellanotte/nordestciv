@@ -102,7 +102,9 @@ class UnescoWhc(Source):
         "sempre alla pipeline: se la richiesta fallisce si usa la copia scaricata con il browser dal responsabile del "
         "progetto e consegnata a mano (il 29 novembre 2026), e il manifesto lo dice. Si conserva anche la pagina "
         "delle condizioni d'uso del sito.",
-        used_for=["Meraviglie: anno di iscrizione dei siti UNESCO", "Riscontro dei siti UNESCO nelle due regioni"],
+        used_for=["Solo riscontro, non ripubblicato: l'anno di iscrizione di Wikidata si mostra solo dove coincide con "
+                  "questa lista, e i siti UNESCO trovati in Wikidata si confrontano con quelli della lista che hanno un "
+                  "punto nelle due regioni. Nessun dato di questa lista è scritto nei file della mappa"],
     )
 
     def fetch(self, force=False):
@@ -115,8 +117,8 @@ class UnescoWhc(Source):
         sites = parse_list(ET.parse(self.raw_dir / FILE).getroot())
         print(f"    {len(sites)} World Heritage sites; {sum(1 for s in sites if 'it' in s['iso'])} with Italy")
         return {
-            "vintage": f"UNESCO World Heritage Centre, Lista del patrimonio mondiale (consegnata a mano il 29 novembre "
-                       f"2026), {len(sites)} siti",
+            "vintage": "UNESCO World Heritage Centre, Lista del patrimonio mondiale, consultata il 29 novembre 2026 "
+                       "(solo riscontro, non ripubblicata)",
             "_files": [FILE, TERMS_FILE],
             "sites": sites,
         }
