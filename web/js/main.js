@@ -510,7 +510,9 @@ async function main() {
     const a = visibleArea(true);
     const pad = 36;
     const s = Math.min((a.x1 - a.x0 - 2 * pad) / (b.x1 - b.x0), (a.y1 - a.y0 - 2 * pad) / (b.y1 - b.y0));
-    flyToVisible((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, Math.min(2.2, Math.max(fitScale(), s * 0.85))); // a little context around it
+    // A little context around it; never closer than the original's cap (2.2 px/km for 25 km hexes), scaled to this
+    // map's hexes like the other zoom limits (HEX_K), and never further out than the home view.
+    flyToVisible((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, Math.min(2.2 * HEX_K, Math.max(fitScale(), s * 0.85)));
   }
 
   // --- lens ------------------------------------------------------------------------------------------------------
