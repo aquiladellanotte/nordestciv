@@ -153,6 +153,18 @@ Decisi il 29 novembre 2026, per la Fase 5:
 - Hosting e statistiche: Filippo pensa a Vercel e PostHog; si decide in Fase 6.
 - Lente sui gruppi linguistici dell'Alto Adige: non prima della versione 1.1.
 
+Decisi il 29 novembre 2026, per la Fase 6:
+
+- Nome «Nord-Est» e titolo «Nord-Est · Mappa strategica di Veneto e Trentino-Alto Adige»: confermati.
+- Testo dell'invito al contatto: confermato.
+- Ruoli dei consiglieri (Tesoriere, Custode dell'anagrafe…): restano, per ora.
+- Codice sorgente: nell'aiuto un link al repository GitHub, non uno zip.
+- Statistiche: PostHog senza cookie. Hosting: Vercel.
+- README: in italiano, sul nostro progetto, senza le parti dell'originale che qui non esistono; dell'originale si
+  dice solo di chi è e dove si trova.
+- Sottodominio `nordest.virtualux.it`: Filippo ha chiesto di crearlo dal connettore Vercel, se possibile. La
+  pubblicazione del sito resta in attesa della sua approvazione (SPEC §8).
+
 ## Note pratiche
 
 - Il mondo (`pipeline build world`) impiega circa 4 minuti: legge l'uso del suolo ai 10 m pieni in Python puro.
