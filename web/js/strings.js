@@ -8,7 +8,7 @@
 // CONVENTIONS (for whoever adds texts)
 //   * Keys are plain English words in camelCase, grouped in one section per area of the interface (topbar, search,
 //     help, panel, lenses, almanac, share, map...). A text is read with t("section.key"), e.g. t("topbar.share").
-//   * Parameters: write {name} in the text and pass {name: value}: t("legend.noData", {n: 12}). A number is printed
+//   * Parameters: write {name} in the text and pass {name: value}: t("common.hexes", {n: 12}). A number is printed
 //     with the Italian thousands point when it is a whole number (1234 → "1.234"); format anything else yourself
 //     with format.js (money, pct, dec, compact) and pass the resulting string. Pass years as strings
 //     (String(2025)), or they would read "2.025".

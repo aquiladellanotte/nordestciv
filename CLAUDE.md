@@ -159,7 +159,13 @@ Decisi il 29 novembre 2026, per la Fase 5:
 - Le costanti del territorio (raggio dell'esagono, margine, regioni, anno dei confini) stanno in
   `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
 - I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
-- `pipeline check` non deve avere FAIL: dalla Fase 4 passa pulito (92 PASS). I test sono 304.
+- `pipeline check` non deve avere FAIL: dalla Fase 5 passa pulito (96 PASS). I test sono 324.
+- Testi dell'interfaccia: tutti in `web/js/strings.js` (le regole sono nel commento in testa: chiavi, parametri,
+  plurali, anni passati come stringhe). I testi che vengono dai dati si correggono nella pipeline, non lì.
+  `tests/test_interface_language.py` fa fallire i test se ricompaiono termini americani, il nome del videogioco, una
+  chiave mancante o un testo vuoto.
+- Consiglieri: restano Economia, Persone, Territorio, Energia ed Explorer. `military.json` e `trade.json` non
+  esistono e non vengono più richiesti: una pagina normale non deve avere richieste fallite.
 - Lenti: regole e avvertenze in `docs/LENTI.md`; il calcolo per comune sta in `pipeline/build/lenses.py`
   (`comune_metrics`), che `counties.py` riusa. Città e province si ottengono sommando numeratori e denominatori
   dei comuni (`aggregates` in `counties.json`), mai mediando i rapporti.
@@ -170,7 +176,7 @@ Decisi il 29 novembre 2026, per la Fase 5:
 - Wikidata: il servizio ufficiale limita le richieste (429); la pipeline passa alla copia QLever e lo registra.
 - `whc.unesco.org`: i suoi dati non si ripubblicano (condizioni d'uso). Niente che venga da `unesco_whc` entra in `web/data/`.
 - Prove nel browser: Playwright è già installato; le viste si aprono con l'indirizzo (`#at=x,y,zoom`, `#city=0525`,
-  `#city=0525&view=city`, `#state=TN`). Gli indirizzi accettano anche `#lens=income` e `#advisor=explorer`. I 404 di `military.json` e `trade.json` sono attesi.
+  `#city=0525&view=city`, `#state=TN`). Gli indirizzi accettano anche `#lens=income` e `#advisor=explorer`. Nessun 404 è atteso.
 - L'API ISTAT (`esploradati.istat.it`) blocca per 1–2 giorni chi supera 5 richieste al minuto: la pipeline impone
   20 secondi tra le richieste. Non chiamare gli indirizzi dei metadati; quello che serve è in `docs/FONTI.md`.
 - Mai `pipeline build` senza nomi o con `--deps` se non si vuole ricostruire il mondo: nominare i builder.

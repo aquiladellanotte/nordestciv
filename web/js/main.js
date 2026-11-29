@@ -46,7 +46,8 @@ const DATA_NAME = /^[a-z0-9_-]+$/;
 const snapshotModule = import("./render/snapshot.js").catch(() => null);
 
 const PANEL_W = 394; // city panel width + margins (css #city-panel)
-const TOPBAR_H = 40;
+// The top bar's height in css px: 40, or two rows on phones (css --topbar-h).
+const topbarH = () => document.getElementById("topbar")?.offsetHeight || 40;
 const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the viewport, so short pans are a blit
 const PAN_LEAD = 0.6; // a pan that runs off the cache re-renders it shifted this share of the margin ahead
 const DOUBLE_MS = 260;
@@ -438,11 +439,11 @@ async function main() {
     const d = docks === true ? dockState() : docks || NO_DOCKS;
     if (isMobile()) {
       const sheet = panelOpen || d.open;
-      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
+      return { x0: 0, y0: topbarH(), x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
     }
     const dl = d.l, dr = d.r;
     const x1 = cam.w - dr - (panelOpen && cam.w > 760 ? PANEL_W : 0);
-    return { x0: Math.min(dl, x1 - 100), y0: TOPBAR_H, x1, y1: cam.h };
+    return { x0: Math.min(dl, x1 - 100), y0: topbarH(), x1, y1: cam.h };
   }
 
   // Fly so that world point (x, y) lands in the middle of the visible area at scale s.

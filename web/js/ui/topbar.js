@@ -21,11 +21,12 @@ export function renderTopbar(nation) {
   if (typeof ResizeObserver === "function") new ResizeObserver(check).observe(el);
   check();
   watchBarOverflow(document.getElementById("topbar"));
+  watchBarOverflow(el); // phones: the stats have a row of their own that scrolls
   // The data year and the population source (shown on wide screens only).
   document.getElementById("turn").innerHTML = `${t("topbar.yearHtml", { year: String(nation.year ?? "") })} · ${esc(nation.vintage || "")}`;
 }
 
-// Phones scroll the whole bar sideways. Mark which ends have more to show (.more-l / .more-r) so CSS can fade
+// A bar or row that scrolls sideways (the stats row on phones). Mark which ends have more to show (.more-l / .more-r) so CSS can fade
 // them: without a cue the yields look cut off after the second or third value.
 function watchBarOverflow(bar) {
   if (!bar || bar.dataset.overflowWatch) return;

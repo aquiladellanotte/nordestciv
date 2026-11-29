@@ -8,10 +8,14 @@ Starting point: usaciv-source.zip downloaded from https://karpathy.ai/usaciv/usa
 on 2026-11-28 (sha256 52b3b2c3cf189b8ceff2376c48188db7ec88634d6a0f73ae254077ed50306314),
 imported unmodified as the first commit of this repository.
 
-Changes made by Virtualux (2026): the map engine and the tile art are kept; the data
-pipeline, the texts and the map are being adapted from the United States to the Italian
-regions Veneto and Trentino-Alto Adige/Südtirol, using Italian and European public data.
-This file is updated as the adaptation proceeds; the full list of changes is the git history.
+Changes made by Virtualux (2026): the map engine and the tile art are kept. The data
+pipeline was rewritten for Italian and European public data and the map was rebuilt for
+the Italian regions Veneto and Trentino-Alto Adige/Südtirol (provinces, labour-market
+areas and municipalities in place of states, metropolitan areas and counties). The
+interface texts were moved to a single strings file and translated into Italian. Parts of
+the original that have no data here were removed (military sites, trade routes and five
+of the advisors); a tourist district, eleven lenses, neighbour labels and a search by
+German and Ladin place names were added. The full list of changes is the git history.
 
 The MIT License covers the code only. Each data source keeps its own licence and
 attribution, listed in the in-app Almanac and in docs/FONTI.md.

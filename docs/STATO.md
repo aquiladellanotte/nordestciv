@@ -1,5 +1,110 @@
 # Stato del progetto
 
+## Fase 5, lingua e marchio — chiusa il 29 novembre 2026
+
+![La mappa in italiano, con i nomi dei vicini sulla nebbia](images/fase5-mappa.jpg)
+
+Altre viste: [il pannello di aiuto con crediti e invito al contatto](images/fase5-aiuto.jpg),
+[la vista città di Venezia](images/fase5-vista-citta.jpg),
+[l'Explorer](images/fase5-explorer.jpg),
+[il sito sul telefono](images/fase5-telefono.jpg).
+
+### Cosa è fatto
+
+- **Interfaccia in italiano.** Tutti i testi stanno in un solo file, `web/js/strings.js` (circa 1.200 righe), con le
+  istruzioni in testa per correggere una frase senza toccare il resto. Una seconda lingua si aggiunge copiando
+  quell'elenco; il tedesco non è nella versione 1, come deciso.
+- **Nome e indirizzo**: «Nord-Est» nella barra in alto, titolo «Nord-Est · Mappa strategica di Veneto e
+  Trentino-Alto Adige», indirizzo `nordest.virtualux.it`.
+- **Crediti e contatto**, nel pannello di aiuto e in fondo all'Almanacco: «Realizzato da Virtualux. Basato su usaciv
+  di Andrej Karpathy (licenza MIT).» e un solo invito, con il pulsante «Contatta Virtualux» verso il modulo di
+  contatto del sito, con parametri di tracciamento. Logo e colori sono quelli delle linee guida del marchio.
+- **Ricerca**: trova città, province e tutti gli 842 comuni; accetta i nomi tedeschi e ladini («Bozen», «Urtijëi»)
+  e ignora gli accenti. 151 comuni e 17 città hanno nomi alternativi.
+- **Nomi dei vicini sulla nebbia**: Austria, Svizzera, Lombardia, Emilia-Romagna, Friuli-Venezia Giulia, presi dai
+  confini ISTAT e da Natural Earth, con una regola per la posizione.
+- **Consiglieri**: restano Economia, Persone, Territorio, Energia e l'Explorer; gli altri cinque sono stati tolti.
+  Quelli rimasti non hanno più campi, soglie o confronti americani.
+- **Vista città**: solo ciò che ha dati (età, distretti, economia, addetti, risorse, confronto); i confronti sono con
+  il Nord-Est; le etichette dei residenti non compaiono più sugli esagoni disabitati.
+- **Testi dei dati**: le descrizioni delle fonti e le regole ancora in inglese sono state tradotte all'origine,
+  nella pipeline. «GDP» è ovunque «valore aggiunto».
+- **Telefono**: barra in alto, ricerca, pannelli, lenti, Almanacco, consiglieri e vista città provati a 390 e a
+  360 punti di larghezza; i riquadri dei livelli ora si aprono anche con un tocco.
+- **Dolomiti**: dopo la correzione di Filippo su Wikidata l'anno di iscrizione (2009) arriva da Wikidata e coincide
+  con l'elenco ufficiale.
+
+Il codice è stato scritto da sottoagenti su Opus; la sessione principale ha pianificato, verificato e fatto i commit.
+
+### Criteri di chiusura
+
+| Criterio (SPEC §8) | Esito |
+| --- | --- |
+| Nessuna stringa in inglese e nessun riferimento agli Stati Uniti nell'interfaccia | **Soddisfatto**, con le eccezioni dovute elencate sotto. Verificato leggendo tutto il testo visibile di 19 viste, su schermo grande e su telefono, e con un test automatico sui file del sito |
+| Il sito è usabile da telefono | **Soddisfatto**, con alcuni punti stretti elencati nei limiti |
+
+Che cosa resta in un'altra lingua, e perché:
+
+- Le **formule di attribuzione** che le licenze chiedono testuali: Copernicus, Natural Earth, «© OpenStreetMap
+  contributors», la frase delle condizioni d'uso dell'UNESCO.
+- I **nomi propri** di prodotti e banche dati: «Copernicus DEM GLO-90», «ESA WorldCover», «JRC Open Power Plants
+  Database», «Explorer».
+- I **nomi tedeschi e ladini** dei comuni, che sono la forma ufficiale.
+- Le **etichette di OpenStreetMap** citate nelle regole delle centrali (`plant:source=hydro`) e gli indirizzi dei
+  file nell'Almanacco.
+
+### Scelte fatte in questa fase, da conoscere
+
+| Tema | Scelta | Perché |
+| --- | --- | --- |
+| Nome mostrato | «Nord-Est» | Filippo ha dato il dominio, non il nome: è una riga del file di stringhe |
+| Vocabolario | provincia, città (sistema locale del lavoro), comune; valore aggiunto, mai PIL; addetti dove si lavora, occupati dove si abita | SPEC §5 e §6 |
+| Stella nella barra in alto | Sostituita da una montagna | Richiamava la bandiera americana |
+| Consigliere Persone | Il grafico «età e immigrazione» è diventato «indice di vecchiaia e crescita» per comune | Il dato sull'immigrazione non c'è; quello nuovo usa dati già sulla mappa |
+| Classifiche dei consiglieri | Solo città da 20.000 residenti in su (42 su 52) | Nei sistemi alpini più piccoli uno stabilimento sposta molto i valori per abitante |
+| Specializzazione nel consigliere Economia | Confronto con il Nord-Est; i quozienti dei distretti restano sul confronto con l'Italia | Sono due misure diverse, entrambe dichiarate a schermo |
+| Medaglie nella vista città | Oro ai primi 3, argento ai primi 10 | Le soglie dell'originale erano pensate per 900 aree |
+| Interruttore «Autostrade» | Non «Strade» | I dati hanno solo le autostrade |
+| Regola degli aeroporti | Tolto dal testo il riferimento all'ente americano da cui viene la soglia | Resta nel codice e nei documenti |
+
+### Limiti e cose rimaste indietro
+
+- **Il pacchetto di pubblicazione si chiama ancora `usaciv`** e contiene il README originale in inglese con le
+  immagini degli Stati Uniti; manca il file `NOTICE`. Il link «codice sorgente» nell'aiuto punta a quel pacchetto.
+  È lavoro della Fase 6.
+- **Immagine di anteprima** (`og-image.png`): non è più quella degli Stati Uniti, ma una ripresa provvisoria della
+  mappa. Quella definitiva si fa in Fase 6.
+- **Pagine di sviluppo** (`web/dev/`): ancora in inglese e non pubblicate. Il trailer si adatta in Fase 6.
+- **Telefono, punti stretti**: «V. aggiunto» va su due righe a 360 punti; i nomi lunghi nelle tabelle sono troncati
+  («Bassano del Gra…»); il riquadro di una meraviglia è alto; il pannello dei consiglieri copre metà mappa.
+- **Venezia**: nell'esagono di San Marco la targhetta di Ca' Foscari non trova posto e non viene disegnata; l'icona
+  e il riquadro ci sono.
+- **Nomi ladini da Wikidata**: alcuni sono dubbi («Unieja» per Venezia). Servono solo alla ricerca e non si vedono
+  se non li si cerca.
+- **Tione di Trento** resta a un esagono dall'abitato.
+
+### Decisioni che servono da Filippo
+
+**Su questa fase**
+
+1. **Nome.** Va bene «Nord-Est», con il titolo «Nord-Est · Mappa strategica di Veneto e Trentino-Alto Adige»?
+2. **Invito al contatto.** Il testo è: «Anche nella tua azienda i dati sono sparsi tra gestionali, fogli di calcolo e
+   archivi? Virtualux può trasformarli in uno strumento da consultare, come questa mappa. Parliamo del tuo caso.»
+   Va bene?
+3. **Nomi dei consiglieri.** Economia è il «Tesoriere», Persone il «Custode dell'anagrafe», Territorio
+   l'«Agrimensore», Energia il «Ministro dell'energia», l'Explorer il «Cartografo». Tieni i ruoli o li tolgo?
+
+**Per la Fase 6**
+
+4. **Codice sorgente.** L'originale offre il proprio codice in uno zip scaricabile dall'aiuto. Lo offriamo anche noi,
+   mettiamo un link al repository GitHub, oppure niente?
+5. **Sottodominio** `nordest.virtualux.it`: va creato prima di pubblicare.
+6. **Hosting e statistiche.** Vercel va bene. Per le statistiche: quelle integrate di Vercel (senza cookie, più
+   semplici) oppure PostHog configurato senza cookie sul cloud europeo.
+7. **README pubblico.** Va riscritto per questo progetto: in italiano, in inglese o in entrambe le lingue?
+
+---
+
 ## Fase 4, lenti, Explorer, Almanacco — chiusa il 29 novembre 2026
 
 ![La lente del reddito medio dichiarato](images/fase4-lente-reddito.jpg)
@@ -112,26 +217,11 @@ GitHub, contiene i nove anni presi dall'elenco: è stato corretto dal commit suc
   tolte le affermazioni false rimaste nell'Almanacco e nei consiglieri, compreso un riferimento alle «rese di
   Civilization» che violava la regola 16. I testi sono la Fase 5.
 
-### Decisioni che servono da Filippo
+### Dopo la chiusura
 
-**Su questa fase**
-
-1. **Anno delle Dolomiti.** Tre strade: correggere la data su Wikidata, con una fonte (consigliata: al download
-   successivo l'anno compare da solo); chiedere l'autorizzazione all'UNESCO (l'interruttore è pronto, spento);
-   lasciare vuoto.
-2. **Storia del ramo `fase-4`.** Deciso il 29 novembre: non si riscrive.
-3. **Reddito medio.** Deciso: va bene diviso per tutti i contribuenti.
-4. **Densità.** Deciso: vanno bene le due superfici, dichiarate.
-
-**Prima della Fase 5**
-
-5. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
-6. **Consiglieri.** Quali tenere oltre all'Explorer? Economia, Persone, Territorio ed Energia funzionano con i
-   nostri dati; Conoscenza è quasi vuoto; Commercio e Cultura vanno riscritti o tolti.
-7. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
-8. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
-9. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
-   lente sui gruppi linguistici.
+Filippo ha risposto il 29 novembre a tutti i punti aperti di questa fase: ha corretto la data delle Dolomiti su
+Wikidata (ora l'anno compare), la storia del ramo non si riscrive, reddito e densità restano come sono. Le decisioni
+per la Fase 5 sono state prese lo stesso giorno e sono in `CLAUDE.md`.
 
 ---
 

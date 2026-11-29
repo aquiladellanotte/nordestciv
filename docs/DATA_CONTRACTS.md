@@ -588,8 +588,9 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
   or a `suppressed` count).
 * Rules that pick things (districts, wonders, routes) are published inside the file as text (`rule` / `rules`) so the UI
   and the Almanac can quote them.
-* **Loading** (browser): `infrastructure`, `military`, `wonders`, `trade` and **(fork)** `neighbours` load eagerly right
-  after the first frame (keep each **under ~300 kB**); `citizens`, `districts`, `disasters` load on demand with `app.loadData(name)`.
+* **Loading** (browser): `infrastructure`, `wonders` and **(fork)** `neighbours` load eagerly right after the first frame
+  (keep each **under ~300 kB**); `citizens`, `districts` (and `counties`) load on demand with `app.loadData(name)`.
+  **(fork)** `military`, `trade` and `disasters` are not built here and the browser never requests them.
 
 ### citizens.json (lazy)
 
@@ -1129,6 +1130,24 @@ A downloaded file has no `delivery`.
 * `camera.js`: `Camera` with `fit()`, `toScreen()`, `toWorld()`, `zoomAt()`, `panBy()`, `centerOn()`, `flyTo(x, y, scale, ms)`,
   `step(dt) → bool stillMoving`, `view()`.
 * `render/*`: map drawing and banners. `main.js` owns input, state and wiring. `ui/*` owns DOM panels.
+* **(fork)** `strings.js`: every interface text, in Italian, in one object with one section per area (`site`, `common`,
+  `topbar`, `report`, `search`, `share`, `help`, `panel`, `tooltip`, `lenses`, `map`, `almanac`, and `advisors`,
+  `cityView`, `layers` for the extensions). `t(key, params?) → string`: `"section.key"`, `{name}` placeholders, plurals as
+  `{one, other, zero?}` chosen by `params.n`; whole numbers get the thousands point (pass years as strings); keys ending in
+  `Html` hold markup and escape their parameters unless wrapped in `raw(html)`; a missing key returns the key and warns
+  once. `applyStrings(root)` fills `data-t="key"` (text) and `data-t-<attr>="key"` (attributes) in `index.html`. The
+  advisors read their section through `T(key)` (`ext/advisors/core/util.js`, = `t("advisors." + key)`). Texts from the
+  data files never go there. `tests/test_interface_language.py` checks that every literal key used exists, that none is
+  empty, and that no leftover of the US original or the video game's name is in the public site.
+* **(fork)** `ui/credits.js`: `creditsHtml()`, the Virtualux credit and the one contact link (SPEC section 10), shown at
+  the bottom of the help panel and of every Almanac page; its style (`.vx-*` in `style.css`) follows the Virtualux brand,
+  the rest of the interface keeps the original's look.
+* **(fork)** `app/search.js`: cities, provinces and the municipalities of world.json `counties`; on first use it loads
+  counties.json for residents, province, city and the top-level `alt_names` map, and reads cities.json `alt_names`.
+  Matching ignores accents and accepts umlauts either way (ü = u = ue); results show the official name. Picking a
+  municipality opens its city's panel (or its province's) and outlines its hexes.
+* **(fork)** `render/map.js` draws neighbours.json `labels` (`name`, `x`, `y`) on the fog after the edge mist, dim and
+  small, never over land of the two regions (`w.neighbours`, set by `main.js` when the file arrives; absent = none).
 * The `state` object (owned by `main.js`, read by `render/*`): `cities`, `lens` (a lenses.json lens or null = terrain),
   `band` (`[t0, t1]` in normalised lens units 0..1, or null: cells outside are dimmed, see `applyLens`), `hoverCell`,
   `selectedCity` (a city object or null), `selectedState` (a state index, abbr, fips or `{index|abbr|fips}`, or null;
@@ -1146,15 +1165,19 @@ A downloaded file has no `delivery`.
 ## Browser extension API (window.__app; main.js "extension API", app/api.js)
 
 Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
-`layers` (roads, rail, forts, ports, airports, wonders and trade routes). The API:
+`layers` (roads, rail, forts, ports, airports, wonders and trade routes). **(fork)** Here the advisors are Economy,
+People, Land, Energy and the Explorer (the original's Commerce, Culture, Military, Prosperity and Knowledge are removed),
+and the layers draw roads, rail, ports and airports, and wonders: the forts and trade-route layers stay in the code for
+the developer gallery (`web/dev`) but get no switch, since this map has no military.json or trade.json. The API:
 
 **Data.**
 * `app.data.<name>`: the core files (`world`, `cities`, `states`, `nation`, `lenses`, `resources`, `sources`) are loaded
   before anything runs. Optional files: `undefined` until loaded, `null` when missing (404) or invalid.
 * `app.loadData(name) → Promise<data | null>`: loads `data/<name>.json` once (cached promise; later calls return the same
-  promise) and sets `app.data[name]`. Emits `"data"` `{name, data}` when it arrives. `infrastructure`, `military`,
-  `wonders`, `trade` are requested automatically right after the first frame; `citizens`, `districts`, `disasters` (and
-  `counties`) only when something calls `loadData`. `app.loadCounties()` = `app.loadData("counties")`.
+  promise) and sets `app.data[name]`. Emits `"data"` `{name, data}` when it arrives. `infrastructure`, `wonders` and
+  **(fork)** `neighbours` are requested automatically right after the first frame; `citizens`, `districts` (and
+  `counties`) only when something calls `loadData`. `app.loadCounties()` = `app.loadData("counties")`. **(fork)** The
+  original's `military`, `trade` and `disasters` are never requested: a normal page load makes no failed request.
 
 **Static map layers** (art that belongs in the cached map, drawn once per cache render):
 
@@ -1201,14 +1224,15 @@ first (true consumes it), then the `"mapclick"` handlers, then the default (sele
 **Map toggles.** `app.ui.addMapToggle({id, label, icon, get() → bool, set(on), title?, default?}) → remove()`: a switch
 in the "Map" menu next to the Resources toggle in the lens dock (one button + a small menu, so it fits phones). `set` is
 yours (flip the state your layer's `visible()` reads); main redraws. The hash key `layers` lists the switches that are on
-(`#layers=roads,rail,military`, `layers=none`) and is written only while some switch differs from its default; switches
+(`#layers=roads,rail,wonders`, `layers=none`) and is written only while some switch differs from its default; switches
 added after load are set from it, and ids whose extension has not loaded yet stay in the URL. `app.ui.mapToggles()` →
 `[{id, label, on}]`. `app.ui.setMapToggle(id, on) → bool` switches one from code exactly as the menu would (redraw,
 hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle has that id (yet).
 
-**URL.** Core keys: `lens`, `city` (CBSA id), `state`, `at`, plus extension keys (`advisor`, `layers`, ...).
-* `#state=` accepts a FIPS code (`48`, `6`), a postal code (`TX`, `tx`) or a state name; a link keeps the form it
-  was opened with.
+**URL.** Core keys: `lens`, `city` (cities.json id; **(fork)** the SLL code, `0525`), `state`, `at`, plus extension
+keys (`advisor`, `layers`, ...).
+* `#state=` accepts **(fork)** an Istat province code (`023`, `23`), a car-plate code (`VR`, `vr`) or a province name,
+  whole or either half of a bilingual one (`Bolzano/Bozen`, `Bozen`); a link keeps the form it was opened with.
 * `at=x,y,z`: `x`, `y` = the map-km point at the centre of the screen (rounded), and `z` = **log2(camera scale ÷
   home-fit scale)**, the zoom relative to the "whole country fits" view: `0` = home framing, `1` = twice as close,
   negative = zoomed out past it. It is relative so a link frames the same area on any screen size; it is *not* the
@@ -1225,13 +1249,19 @@ hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle
 * `app.cityView.model`: read-only getter on the City View's current model (debugging).
 * `app.mapArt = {model, on, layers}`: added by `ext/layers` for debugging. `model` holds `installations`, `ports`,
   `airports`, `wonders`, each item `{data (the json row), cell, x, y}`. The layers' hit items have the shape
-  `{kind: "fort"|"range"|"port"|"airport"|"wonder"|"route", data}` (route items: `data.route` with `a`/`b`); the
-  advisors rely on that shape for map-to-dashboard links, so keep it.
+  `{kind: "fort"|"range"|"port"|"airport"|"wonder"|"route", data}` (route items: `data.route` with `a`/`b`); keep it
+  (the developer gallery and the layer tooltips use it).
+* **(fork)** Panel sections (`ui/infoPanel.js` `showPanel`) carry `data-section` (`yields`, `amenities`, `jobs`,
+  `members`, `energy`, `cities`): the City View finds the jobs list by `.cp-section[data-section="jobs"]`, never by its
+  (translated) heading.
 
-**Who reads which fields.** The advisors read every counties.json column after `cell`, military.json `states`, districts.json
-`cities` and `counties`, and citizens.json `cities`; the City View reads citizens.json, districts.json, military.json
-`cities`, trade.json zones and infrastructure.json `cbsa`. Update `web/js/ext/advisors` and `web/js/ext/cityView`
-when renaming a field in those files.
+**Who reads which fields.** **(fork)** The advisors read every counties.json column after `cell` and its `aggregates`
+(Explorer and People), districts.json `cities` and `counties` and citizens.json `cities` (Explorer columns), states.json
+and resources.json (Energy), nation.json (Economy, Land); the City View reads citizens.json, districts.json,
+counties.json (its table of member municipalities) and resources.json `cbsa`; the layers read infrastructure.json and wonders.json; the
+search reads cities.json `alt_names` and the top-level counties.json `alt_names`; the map reads neighbours.json
+`labels`. Nothing reads military.json or trade.json. Update `web/js/ext/advisors`, `web/js/ext/cityView` and
+`web/js/app/search.js` when renaming a field in those files.
 
 **Lenses.** Legend ticks print numbers only (plus short units: %, $, min, /km²); a longer `unit` is printed once under
 the ticks, so keep `unit` a plain phrase ("adherents per 100 residents"), not part of the number. `lens.note` is shown in the legend; `format: "category"` lenses get a swatch legend (see lenses.json).
