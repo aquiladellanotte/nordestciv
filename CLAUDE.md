@@ -172,7 +172,15 @@ Decisi il 29 novembre 2026, per la Fase 6:
 - Le costanti del territorio (raggio dell'esagono, margine, regioni, anno dei confini) stanno in
   `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
 - I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
-- `pipeline check` non deve avere FAIL: dalla Fase 5 passa pulito (96 PASS). I test sono 324.
+- `pipeline check` non deve avere FAIL: dalla Fase 5 passa pulito (96 PASS). I test sono 338.
+- **Il sito non è ancora pubblicato**: serve l'approvazione di Filippo (SPEC §8). Come si pubblica è scritto in
+  `docs/STATO.md`, Fase 6. Il connettore Vercel della sessione non può creare progetti (403): non insistere.
+- Pacchetto: `pipeline package` scrive `dist/nordest/` (radice del sito) e `dist/nordest.zip`. Su Vercel il progetto
+  ha Root Directory `web`; `web/.vercelignore` esclude `dev/`.
+- Statistiche: `web/js/app/analytics.js`, PostHog senza cookie, spento finché `POSTHOG_KEY` è vuoto.
+  `tests/test_privacy.py` fa fallire i test se il sito imposta un cookie o se PostHog perde le opzioni senza memoria.
+- Materiali di lancio: `lancio/` (si rigenerano con `node web/dev/lancio.cjs`, vedi `lancio/LEGGIMI.md`).
+  Verifica a campione: `docs/VERIFICA.md` e gli script in `docs/verifica/`.
 - Testi dell'interfaccia: tutti in `web/js/strings.js` (le regole sono nel commento in testa: chiavi, parametri,
   plurali, anni passati come stringhe). I testi che vengono dai dati si correggono nella pipeline, non lì.
   `tests/test_interface_language.py` fa fallire i test se ricompaiono termini americani, il nome del videogioco, una

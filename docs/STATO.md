@@ -1,5 +1,134 @@
 # Stato del progetto
 
+## Fase 6, verifica e rilascio — pronta, in attesa dell'approvazione di Filippo (29 novembre 2026)
+
+![L'immagine di anteprima del sito](../lancio/anteprima-1200x627.png)
+
+**Il sito non è stato pubblicato.** SPEC §8 chiede l'approvazione di Filippo prima di pubblicare: tutto è pronto e
+fermo a quel punto.
+
+### Cosa è fatto
+
+- **Verifica a campione**: venti numeri estratti a caso e confrontati con i file d'origine, senza usare la pipeline.
+  Coincidono tutti e venti. Vedi [`VERIFICA.md`](VERIFICA.md); gli script per rifarla sono in `docs/verifica/`.
+- **Pacchetto**: `uv run --frozen python -m pipeline package` costruisce `dist/nordest/`, cioè la radice del sito
+  pronta da servire, e lo stesso contenuto in `dist/nordest.zip`. Non contiene le pagine di sviluppo né nulla
+  dell'originale americano.
+- **Codice sorgente**: nell'aiuto c'è il link al repository GitHub, al posto dello zip.
+- **Statistiche senza cookie**: PostHog è integrato ma **spento** finché non si inserisce la chiave del progetto.
+  Conta le viste aperte e i clic su «Contatta Virtualux» e sul link al repository; non manda il testo cercato né la
+  posizione sulla mappa; non si carica se il browser chiede di non essere tracciato.
+- **README** in italiano, sul nostro progetto. Tolte le immagini degli Stati Uniti.
+- **Materiali di lancio** nella cartella `lancio/`: trailer, nove immagini delle province, dieci schede città,
+  immagine di anteprima per i link, dieci fatti dalla mappa (`INSIGHT.md`), scheda del progetto (`SCHEDA.md`), e
+  `LEGGIMI.md` che dice come è stato fatto ogni file e come rifarlo.
+- **Quattro difetti dell'app corretti**, emersi producendo le immagini: vedi sotto.
+- **Test**: 338, tutti verdi. `pipeline check`: 96 PASS, 0 WARN, 0 FAIL. 38 viste aperte nel browser, su schermo
+  grande e telefono, senza errori e senza richieste fallite.
+
+Il codice è stato scritto da sottoagenti su Opus; la sessione principale ha pianificato, verificato e fatto i commit.
+
+### Criteri di chiusura
+
+| Criterio (SPEC §8) | Esito |
+| --- | --- |
+| `check` senza FAIL e test verdi | **Soddisfatto**: 96 PASS, 0 FAIL; 338 test |
+| Venti numeri scelti a caso confrontati a mano con la fonte, in `docs/VERIFICA.md` | **Soddisfatto**: 20 su 20 coincidono, 11 identici e 9 entro l'arrotondamento con cui la mappa li mostra |
+| `web/data` sotto i 10 MB circa | **Soddisfatto**: 2,3 MB |
+| Approvazione di Filippo prima di pubblicare | **In attesa** |
+
+### La verifica a campione
+
+I venti numeri sono stati estratti con un generatore a seme fisso, divisi per tipo perché ogni genere di cifra
+avesse la sua parte: popolazione e rese delle città, province, lenti per comune, distretti, meraviglie, aeroporti e
+porti, centrali, residenti di un esagono. Per ognuno si è partiti dal file scaricato in `data/raw/` e si è rifatto
+il conto con un lettore scritto apposta. La sessione principale ne ha ricontrollati due di persona (reddito di
+Cavalese, passeggeri dell'aeroporto di Venezia). Le impronte di tutti i 78 file scaricati coincidono con il registro.
+
+Il campione non ha toccato, tra le altre cose, il valore aggiunto delle province, i comuni nati da fusione, le lenti
+di frane e alluvioni e nessun valore vuoto: l'elenco completo è in `VERIFICA.md`.
+
+### I materiali di lancio
+
+| File | Che cos'è |
+| --- | --- |
+| `lancio/trailer.mp4` | 37 secondi, 1920×1080, 23 MB. Ogni numero è letto dai dati al momento della ripresa |
+| `lancio/province/*.png` | Nove immagini, una per provincia, fatte con il pulsante «Condividi» |
+| `lancio/citta/*.png` | Dieci schede, le dieci città più popolose |
+| `lancio/anteprima-1200x627.png` | L'immagine che compare quando si incolla il link (è anche `web/og-image.png`) |
+| `lancio/INSIGHT.md` | Dieci fatti, ognuno con numero, anno, fonte, link alla vista e avvertenza |
+| `lancio/SCHEDA.md` | Le cifre del progetto, misurate |
+| `lancio/LEGGIMI.md` | Come è stato prodotto ogni file e come rifarlo |
+
+Cinque dei dieci fatti sono stati ricalcolati dalla sessione principale, compreso il più sorprendente (la provincia
+di Trento ha la quota più alta di residenti in aree a pericolosità da alluvione, 25,9%), direttamente dal file ISPRA.
+
+Dalla scheda: 26 fonti e 76 file scaricati (704 MB); 12.160 esagoni, di cui 5.323 di terra nelle due regioni; del
+codice originale resta il 61%, quasi tutto nel motore e nella grafica; 65 commit in 37 ore e 40 minuti di calendario.
+Le ore di lavoro non sono registrate da nessuna parte nel repository: la scheda lascia lo spazio a Filippo.
+
+### Difetti dell'app corretti in questa fase
+
+| Difetto | Correzione |
+| --- | --- |
+| Selezionando una provincia la mappa non si avvicinava | Era rimasto un limite di zoom tarato sugli esagoni americani |
+| Le schede città condivise erano piene delle etichette dei residenti per esagono | Nelle immagini condivise non compaiono più |
+| Nelle immagini condivise un'etichetta finiva sotto il banner della città | Le etichette ora si spostano |
+| L'indirizzo di una vista città a volte apriva solo la scheda rapida (da 16 a 19 volte su 20 riusciva) | Era una corsa tra l'indirizzo e il caricamento dell'estensione: ora 60 su 60 |
+
+### Limiti e cose da sapere
+
+- **PostHog e la promessa «niente cookie».** In modalità senza cookie PostHog non salva nulla sul dispositivo, ma
+  all'avvio la sua libreria scrive e cancella subito due valori di prova nella memoria locale del browser. Se questo
+  basti a restare senza banner è una valutazione legale di Filippo. L'alternativa è mandare gli eventi senza la
+  libreria di PostHog.
+- **Niente statistiche per paese o città**: in quella modalità gli eventi perdono l'indirizzo IP prima
+  dell'elaborazione.
+- **Il sito salva tre preferenze nel browser**, nessun cookie: le ultime lenti usate, la legenda della vista città
+  aperta o chiusa, le colonne scelte nell'Explorer.
+- **Valore aggiunto per addetto.** ISTAT pubblica anche un proprio rapporto, calcolato su addetti non arrotondati.
+  La lente usa la regola scritta; nei comuni con una ventina di addetti i due valori differiscono fino al 2% circa.
+- **Colonna sonora del trailer**: è quella dell'originale, sintetizzata dal codice, senza campioni di terzi.
+- **Immagine condivisa della vista iniziale**: ha i lati vuoti, perché le due regioni sono alte e strette e la scheda
+  è larga. L'anteprima per i link è fatta a parte e non ha questo difetto.
+- **`lancio/` pesa 70 MB** ed è nel repository.
+- **Pubblicazione da Git non provata.** L'esclusione delle pagine di sviluppo (`web/.vercelignore`) è scritta secondo
+  la documentazione di Vercel ma si può verificare solo con un deploy vero: dopo il primo va controllato che
+  `/dev/art.html` risponda 404.
+- **Sottodominio**: il connettore Vercel di questa sessione può leggere l'account ma non creare progetti (risposta
+  403). `virtualux.it` ha già i DNS su Vercel, quindi il sottodominio nasce quando Filippo lo aggiunge al progetto.
+
+### Come si pubblica (dopo l'approvazione)
+
+1. Su Vercel: «Add New → Project», importare il repository GitHub `aquiladellanotte/nordestciv`.
+2. «Root Directory»: `web`. «Framework Preset»: Other. «Build Command»: attivare Override e lasciare vuoto.
+3. Deploy. Attenzione: Vercel pubblica subito il ramo predefinito su un indirizzo `*.vercel.app`.
+4. Controllare che `https://<progetto>.vercel.app/dev/art.html` risponda 404.
+5. «Settings → Domains»: aggiungere `nordest.virtualux.it`.
+6. Per le statistiche: creare un progetto su PostHog Cloud europeo, attivare «Enable cookieless tracking» nelle
+   impostazioni del progetto, incollare la chiave pubblica in `POSTHOG_KEY` (`web/js/app/analytics.js`) e pubblicare
+   di nuovo.
+
+Da quel momento ogni push sul ramo di produzione pubblica il sito. Se si vuole un passaggio in più, in
+«Settings → Environments → Production → Branch Tracking» si può indicare un ramo `release` al posto di `main`.
+
+In alternativa, senza Git: `uv run --frozen python -m pipeline package` e poi caricare la cartella `dist/nordest`.
+
+### Decisioni che servono da Filippo
+
+1. **Approvazione alla pubblicazione.**
+2. **PostHog.** Va bene la libreria di PostHog con le due scritture di prova, o preferisci l'invio diretto senza
+   libreria? In entrambi i casi serve la chiave del progetto europeo.
+3. **Ramo di produzione su Vercel**: `main`, oppure un ramo `release` che si aggiorna solo quando decidi tu.
+4. **Valore aggiunto per addetto**: tenere la nostra divisione o mostrare il rapporto pubblicato da ISTAT.
+5. **Colonna sonora del trailer**: tenerla o toglierla.
+6. **`lancio/` nel repository** (70 MB): tenerla lì o spostarla fuori.
+7. **Ore di lavoro** da scrivere in `lancio/SCHEDA.md`.
+8. Dopo la pubblicazione, SPEC §10 suggerisce di proporre la mappa all'elenco EarthCiv: lo fai tu o preparo io il
+   testo?
+
+---
+
 ## Fase 5, lingua e marchio — chiusa il 29 novembre 2026
 
 ![La mappa in italiano, con i nomi dei vicini sulla nebbia](images/fase5-mappa.jpg)
@@ -83,25 +212,10 @@ Che cosa resta in un'altra lingua, e perché:
   se non li si cerca.
 - **Tione di Trento** resta a un esagono dall'abitato.
 
-### Decisioni che servono da Filippo
+### Dopo la chiusura
 
-**Su questa fase**
-
-1. **Nome.** Va bene «Nord-Est», con il titolo «Nord-Est · Mappa strategica di Veneto e Trentino-Alto Adige»?
-2. **Invito al contatto.** Il testo è: «Anche nella tua azienda i dati sono sparsi tra gestionali, fogli di calcolo e
-   archivi? Virtualux può trasformarli in uno strumento da consultare, come questa mappa. Parliamo del tuo caso.»
-   Va bene?
-3. **Nomi dei consiglieri.** Economia è il «Tesoriere», Persone il «Custode dell'anagrafe», Territorio
-   l'«Agrimensore», Energia il «Ministro dell'energia», l'Explorer il «Cartografo». Tieni i ruoli o li tolgo?
-
-**Per la Fase 6**
-
-4. **Codice sorgente.** L'originale offre il proprio codice in uno zip scaricabile dall'aiuto. Lo offriamo anche noi,
-   mettiamo un link al repository GitHub, oppure niente?
-5. **Sottodominio** `nordest.virtualux.it`: va creato prima di pubblicare.
-6. **Hosting e statistiche.** Vercel va bene. Per le statistiche: quelle integrate di Vercel (senza cookie, più
-   semplici) oppure PostHog configurato senza cookie sul cloud europeo.
-7. **README pubblico.** Va riscritto per questo progetto: in italiano, in inglese o in entrambe le lingue?
+Filippo ha risposto il 29 novembre: nome e invito al contatto confermati, ruoli dei consiglieri tenuti per ora, link
+al repository al posto dello zip, PostHog senza cookie, README in italiano. Le decisioni sono in `CLAUDE.md`.
 
 ---
 

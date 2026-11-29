@@ -809,8 +809,11 @@ async function main() {
     // Keep the frame (nearly) inside the world rectangle: it may overhang by a tenth of its size, which the
     // vignette turns into open water, so a coastal selection is not shoved against the image edge.
     const fw = cssW / snap.scale, fh = cssH / snap.scale;
+    // (fork) With a province or city selected the frame stays centred on what is on screen even near the world's
+    // edge (Bolzano/Bozen, Belluno, Venezia, Rovigo): up to 30% may overhang, sinking into the vignette's deep water.
+    const overhang = state.selectedCity || state.selectedState != null ? 0.3 : 0.1;
     const inside = (c, f, W) => {
-      const m = f * 0.1;
+      const m = f * overhang;
       return f >= W + 2 * m ? W / 2 : Math.min(W - f / 2 + m, Math.max(f / 2 - m, c));
     };
     snap.x = inside(cx, fw, world.width);
@@ -1366,7 +1369,7 @@ async function main() {
   requestAnimationFrame(() => setTimeout(kickEager, 0));
   setTimeout(kickEager, 400);
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
-  installExtensions(app);
+  installExtensions(app).finally(() => url.settle());
   // (fork) Visit statistics, after the first paint. Does nothing at all while no project key is set (app/analytics.js).
   requestAnimationFrame(() => setTimeout(() => initAnalytics(app), 0));
 }

@@ -66,7 +66,7 @@ async function images(browser) {
   const open = async (hash) => {
     const p = watch(await ctx.newPage());
     await p.goto(BASE + hash);
-    await p.waitForFunction(() => window.__app && window.__app.w, null, { timeout: 60000 });
+    await p.waitForFunction(() => window.__app && window.__app.extensions, null, { timeout: 60000 }); // extensions installed
     await p.waitForLoadState("networkidle");
     await p.waitForTimeout(2500);
     return p;
@@ -81,40 +81,18 @@ async function images(browser) {
     log(path.relative(ROOT, file), BASE + hash);
   };
   for (const d of ["province", "citta"]) fs.mkdirSync(path.join(OUT, d), { recursive: true });
-  // Provinces: selected by address, then framed so the province fills the free map area (the app's own selection
-  // does not zoom in on a province).
+  // Provinces: selected by address; the app frames the province in the map area beside its panel (main.js focusState).
   const states = JSON.parse(fs.readFileSync(path.join(DATA, "states.json")));
   for (const s of states) {
     const p = await open(`#state=${s.abbr}`);
-    await p.evaluate((abbr) => {
-      const app = window.__app, w = app.w, g = w.grid;
-      const idx = w.raw.states.findIndex((x) => x.abbr === abbr);
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (let i = 0; i < g.size; i++) if (w.raw.owner[i] === idx) {
-        x0 = Math.min(x0, g.cx(i)); x1 = Math.max(x1, g.cx(i)); y0 = Math.min(y0, g.cy(i)); y1 = Math.max(y1, g.cy(i));
-      }
-      const panel = document.getElementById("city-panel")?.getBoundingClientRect();
-      const right = panel && panel.width ? panel.left : innerWidth, top = 44, bottom = innerHeight - 50;
-      const s = Math.min(right / (x1 - x0 + 2 * g.R), (bottom - top) / (y1 - y0 + 2 * g.R)) * 0.86;
-      app.cam.stop?.();
-      app.cam.scale = s;
-      app.cam.x = (x0 + x1) / 2 + (innerWidth / 2 - right / 2) / s;
-      app.cam.y = (y0 + y1) / 2 + (innerHeight / 2 - (top + bottom) / 2) / s;
-      app.requestDraw();
-      app.hash.update();
-    }, s.abbr);
     await share(p, path.join(OUT, "province", `${s.abbr}.png`));
     await p.close();
   }
   // Cities: the first ten of cities.json (it lists them by population, largest first), in the City View.
   const cities = JSON.parse(fs.readFileSync(path.join(DATA, "cities.json"))).slice(0, 10);
   for (const [k, c] of cities.entries()) {
-    let p = await open(`#city=${c.id}&view=city`);
-    for (let tries = 0; tries < 2 && !(await p.evaluate(() => location.hash.includes("view=city"))); tries++) {
-      log("  the City View did not open from the address; reloading", c.name);
-      await p.close();
-      p = await open(`#city=${c.id}&view=city`);
-    }
+    const p = await open(`#city=${c.id}&view=city`);
+    if (!(await p.evaluate(() => window.__app.mode === "city"))) throw new Error(`the City View did not open for ${c.name}`);
     await share(p, path.join(OUT, "citta", `${String(k + 1).padStart(2, "0")}-${slug(c.name)}.png`));
     await p.close();
   }

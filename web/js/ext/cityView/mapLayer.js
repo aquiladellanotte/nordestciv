@@ -175,7 +175,9 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
     if (Rpx < 7) return;
     const onScreen = (sx, sy, pad) => sx > -pad && sy > -pad && sx < cam.w + pad && sy < cam.h + pad;
     ctx.textBaseline = "middle";
-    const banner = cam === app.cam ? focusRect(ctx, cam) : null; // measured for the live view only
+    // The open city's banner, on screen or in a share image (measured with this frame's camera either way: without it
+    // a share image placed site labels and plaques under the banner, which then covered them but for a "…" edge).
+    const banner = focusRect(ctx, cam);
     // Draw `fn` in this pass? Under the banner → the "under" pass; else the "over" pass; "all" draws both.
     const mine = (rect) => pass === "all" || (pass === "under") === !!(banner && overlaps(rect, banner));
 
@@ -252,7 +254,9 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
 
     // 1. Tile yields: [people ≈12K | land 41%] under each footprint hex (not the city's own hex: its banner). They
     //    give way to the plaques and to each other; on phones only the five most populous hexes get one.
-    if (Rpx >= 18) {
+    //    Share images (pass "all": the frame is drawn for a snapshot camera) leave them out: on a card they are clutter.
+    const pills = Rpx >= 18 && pass !== "all";
+    if (pills) {
       const full = Rpx >= 30;
       const phone = cam.w <= 700;
       // Uninhabited hexes (mountains, lagoon, lakes: residents 0) get no pill at all: a land-use glyph alone reads as
@@ -282,7 +286,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
     if (Rpx >= 14) {
       const cells = [...m.siteCells.keys()];
       if (focusCell >= 0 && m.siteCells.has(focusCell)) cells.sort((a, b) => (b === focusCell) - (a === focusCell));
-      const pillH = Rpx >= 18 ? (Rpx >= 30 ? 16 : 13) : 0;
+      const pillH = pills ? (Rpx >= 30 ? 16 : 13) : 0;
       for (const cell of cells) {
         const list = m.siteCells.get(cell);
         const [sx, sy0] = cam.toScreen(g.cx(cell), g.cy(cell));

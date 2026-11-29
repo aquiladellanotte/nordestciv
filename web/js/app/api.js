@@ -73,6 +73,10 @@ export function createHashState(opts) {
   let applying = false;
 
   const params = (hash) => new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  // Keys of the address the page was opened with that belong to an extension still loading (#city=…&view=city before
+  // the City View has registered "view"). Until it registers, or until settle() says every extension is in, they are
+  // written back unchanged: a hash write in between (the camera settling, a selection) must not drop them.
+  let early = new Map([...params(location.hash)].filter(([k]) => !CORE_KEYS.has(k)));
   const readExtras = () => {
     const out = [];
     for (const [key, h] of extras) {
@@ -84,6 +88,7 @@ export function createHashState(opts) {
       }
       if (v != null && v !== "") out.push([key, String(v)]);
     }
+    for (const [key, v] of early) if (!extras.has(key)) out.push([key, v]);
     return out;
   };
   const format = (core, ex) => {
@@ -152,6 +157,7 @@ export function createHashState(opts) {
   const onNav = () => {
     if (location.hash === lastWritten) return;
     clearTimeout(timer);
+    early = new Map(); // a new address: its own keys apply (registered ones through set())
     applyCurrent(false);
   };
   window.addEventListener("popstate", onNav);
@@ -161,7 +167,8 @@ export function createHashState(opts) {
     if (CORE_KEYS.has(key)) throw new Error(`hash key "${key}" is reserved`);
     if (!h || typeof h.get !== "function" || typeof h.set !== "function") throw new Error("hash.register needs {get, set}");
     extras.set(key, h);
-    const v = params(location.hash).get(key);
+    const v = early.has(key) ? early.get(key) : params(location.hash).get(key);
+    early.delete(key);
     if (v != null) {
       queueMicrotask(() => {
         if (extras.get(key) !== h) return;
@@ -188,6 +195,10 @@ export function createHashState(opts) {
     },
     applyCurrent,
     register,
+    /** Every extension has installed: keys of the first address that nobody registered are dropped from now on. */
+    settle() {
+      early = new Map();
+    },
     flush() {
       clearTimeout(timer);
       write(true);

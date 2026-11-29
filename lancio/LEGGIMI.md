@@ -29,7 +29,7 @@ crediti vengono da `web/js/strings.js` (`site`). La musica è sintetizzata dal c
 
 **Immagini delle province e delle città.** È il pulsante «Condividi» → «Scarica l'immagine» dell'app.
 
-- Province: si apre la provincia (`#state=VE`), la si ingrandisce finché riempie la mappa e si scarica l'immagine.
+- Province: si apre la provincia (`#state=VE`), la mappa la inquadra da sola, e si scarica l'immagine.
 - Città: si apre la Vista città (`#city=0528&view=city` per Padova) e si scarica l'immagine. L'elenco e l'ordine
   sono i primi dieci di `web/data/cities.json`, che elenca le città per residenti.
 
