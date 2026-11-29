@@ -1,7 +1,7 @@
 // Hover tooltips for the map-art layers (HTML strings; every data value is escaped). Each says where the number comes
 // from and the caveat that matters for it (FAF values are model estimates; bases have no published headcount; the
 // trade arc is a drawing aid; curated landmarks are an editorial pick).
-import { esc, compact, int, pct } from "../../format.js";
+import { esc, compact, dec, int, pct } from "../../format.js";
 import { FORT_KINDS, fortKind, WONDER_KINDS } from "../../render/art/sites.js";
 import { MODE_STYLE } from "../../render/art/improvements.js";
 
@@ -19,6 +19,12 @@ function usd(n) {
 }
 
 const HUB_NAME = { L: "Large hub", M: "Medium hub", S: "Small hub", N: "Nonhub primary airport" };
+
+// Where a figure comes from, as the data file says it (vintage, sources.json title, licence), never a fixed name.
+const srcTitle = (m, id) => m.sources?.find((s) => s.id === id)?.title || id;
+const firstSentence = (t) => (String(t || "").match(/^.*?[.;](?=\s|$)/) || [String(t || "")])[0];
+const sourceLine = (txt) => (txt ? muted(`Source: ${esc(txt)}`) : "");
+const odbl = (d) => (d?.license ? " · © OpenStreetMap contributors, ODbL" : "");
 const PORT_TYPE = { coastal: "Coastal port", great_lakes: "Great Lakes port", inland: "Inland river port" };
 
 export const tips = {
@@ -26,26 +32,33 @@ export const tips = {
     const yr = p.year ?? "";
     const lines = [
       `<b>${esc(p.name)}</b> ${muted(`${esc(PORT_TYPE[p.type] || "Port")}, ${esc(p.state || "")}`)}`,
-      `#${esc(p.rank)} by tonnage · <b>${num(p.tons)}</b> short tons (${esc(yr)})`,
+      // tons in the file's unit: "t" = metric tonnes (this map), none = the original's short tons
+      `#${esc(p.rank)} by tonnage · <b>${num(p.tons)}</b> ${p.unit === "t" ? "tonnes" : "short tons"} (${esc(yr)})`,
     ];
     if (p.foreign != null || p.domestic != null) lines.push(`Foreign ${num(p.foreign)} · domestic ${num(p.domestic)}`);
     if (p.imports != null || p.exports != null) lines.push(`Imports ${num(p.imports)} · exports ${num(p.exports)}`);
-    lines.push(muted("USACE principal ports; placed at the port area's centre (long river ports are approximate)."));
+    const inf = m.data.infrastructure;
+    if (inf?.rules?.ports) lines.push(muted(esc(firstSentence(inf.rules.ports))));
+    lines.push(sourceLine(inf?.vintage?.ports));
     return lines.join("<br>");
   },
-  airport(a) {
+  airport(a, m) {
+    const inf = m.data.infrastructure;
     const lines = [`<b>${esc(a.id)} · ${esc(a.name)}</b> ${muted(esc([a.city, a.state].filter(Boolean).join(", ")))}`];
-    lines.push(a.hub ? esc(HUB_NAME[a.hub] || a.hub) : "All-cargo airport (not a primary passenger airport)");
+    // hub class: the file's own labels; without one, the file's note (no traffic data), never "all-cargo"
+    if (a.hub) lines.push(esc(inf?.hubs?.[a.hub] || HUB_NAME[a.hub] || a.hub));
+    if (a.passengers != null) lines.push(`<b>${num(a.passengers)}</b> passengers in ${esc(a.year)} (arrivals and departures)`);
+    if (a.note) lines.push(esc(a.note));
     if (a.enplanements != null) {
       let ch = "";
       if (a.enplanements_prev > 0) {
         const r = a.enplanements / a.enplanements_prev - 1;
-        ch = ` (${sign(r)}${Math.abs(r * 100).toFixed(1)}% on ${a.year - 1})`;
+        ch = ` (${sign(r)}${dec(Math.abs(r * 100), 1)}% on ${a.year - 1})`;
       }
       lines.push(`<b>${num(a.enplanements)}</b> boardings in ${esc(a.year)}${ch}`);
     }
     if (a.cargo_lbs != null) lines.push(`All-cargo landed weight ${num(a.cargo_lbs)} lb`);
-    lines.push(muted("FAA CY enplanements and all-cargo data."));
+    lines.push(sourceLine(inf?.vintage?.airports || "FAA CY enplanements and all-cargo data"));
     return lines.join("<br>");
   },
   fort(f, m) {
@@ -74,6 +87,27 @@ export const tips = {
     const rule = m.data.wonders?.rules?.find((r) => r.id === x.rule);
     const mt = x.metrics || {};
     const lines = [`<b>${esc(x.name)}</b> ${muted(esc([x.state].filter(Boolean).join("")))}`];
+    const vint = m.data.wonders?.vintage;
+    if (rule?.sources) {
+      // This map's rules (wonders.json rules[].sources): the figures each rule ranks by, its text and its source.
+      const nm = { unesco: "UNESCO World Heritage site", park: mt.unit_type || "Park", university: "University", landmark: "Cultural property" }[x.rule] || k;
+      lines.push(`${esc(nm)} · #${esc(x.rank)} under its rule`);
+      if (x.rule === "unesco") {
+        if (mt.year != null) lines.push(`Inscribed ${esc(mt.year)}`);
+        if (mt.criteria?.length) lines.push(`Criteria ${esc(mt.criteria.join(", "))}${mt.components ? ` · ${int(mt.components_inside)} of ${int(mt.components)} components in the two regions` : ""}`);
+        if (mt.placed_at_name && mt.placed_at_name !== x.name) lines.push(muted(`Drawn at ${esc(mt.placed_at_name)}`));
+      } else if (x.rule === "park") {
+        if (mt.area_km2 != null) lines.push(`<b>${int(mt.area_km2)} km²</b> by decree${mt.hexes ? ` · ${int(mt.hexes)} hexes in the two regions` : ""}`);
+      } else if (x.rule === "university") {
+        if (mt.enrolled != null) lines.push(`<b>${int(mt.enrolled)}</b> students enrolled (${esc(mt.year || "")})${mt.type ? ` · ${esc(mt.type)}` : ""}`);
+      } else if (x.rule === "landmark") {
+        if (mt.sitelinks != null) lines.push(`${int(mt.sitelinks)} Wikimedia pages (sitelinks)${mt.types?.length ? ` · ${esc(mt.types.join(", "))}` : ""}`);
+      }
+      if (rule.text) lines.push(muted(`Rule: ${esc(firstSentence(rule.text))}`));
+      const v = vint && typeof vint === "object" ? vint[{ unesco: "unesco", park: "parks", university: "universities", landmark: "landmarks" }[x.rule]] : vint;
+      lines.push(sourceLine([srcTitle(m, x.source), v].filter(Boolean).join(" · ")));
+      return lines.join("<br>");
+    }
     if (x.kind === "university") {
       lines.push(`${esc(k)} · #${esc(x.rank)} by research spending`);
       if (mt.rd_usd != null) lines.push(`R&amp;D ${usd(mt.rd_usd)} (FY${esc(mt.year)})${mt.federal_usd != null ? `, ${pct(mt.federal_usd / mt.rd_usd, 0)} federal` : ""}`);
@@ -89,6 +123,16 @@ export const tips = {
     }
     if (rule?.text) lines.push(muted(esc(rule.text)));
     return lines.join("<br>");
+  },
+  // A motorway or main-line link: its route name and the layer's source (infrastructure.json).
+  link(it, m) {
+    const inf = m.data.infrastructure || {};
+    const road = it.kind === "road";
+    const cls = road ? inf.road_classes?.[it.cls]?.name : inf.rail_tiers?.[it.cls]?.name;
+    return [
+      `<b>${esc(road ? it.name || cls || "Road" : cls || "Rail line")}</b>${road && it.name && cls ? ` ${muted(esc(cls))}` : ""}`,
+      sourceLine(`${(road ? inf.vintage?.roads : inf.vintage?.rail) || ""}${odbl(inf)}`),
+    ].join("<br>");
   },
   route(rt, m) {
     const r = rt.route;

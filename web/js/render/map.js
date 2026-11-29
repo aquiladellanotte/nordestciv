@@ -480,7 +480,8 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
     const t = typeById.get(it.type);
     if (dim) ctx.globalAlpha = 0.45;
     // medallions carry their own soft cast shadow; the value-pip ring shows the site's size within its type
-    const id = t.icon || `r-${t.id}`;
+    let id = t.icon || `r-${t.id}`;
+    if (!hasIcon(id)) id = ICON_STANDIN[t.id] || id; // types without an icon of their own borrow a near one
     const pips = Math.max(1, Math.round((norm?.get(it) ?? 0) * 5));
     if (!hasIcon(id) || !drawIcon(ctx, id, sx, sy, size, { bg: t.color || "#24384f", pips })) {
       ctx.beginPath();
@@ -513,6 +514,9 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
   // Where each icon landed, in km (so hit tests and highlight rings survive pans of the cached layer).
   return draws.map((d) => ({ item: d.it, x: vp.x0 + d.sx / vp.s, y: vp.y0 + d.sy / vp.s, r: d.size / 2 }));
 }
+
+// Resource types that have no r-<type> icon yet (resources.json biomass, waste) and the existing icon they borrow.
+const ICON_STANDIN = { biomass: "l-forest", waste: "i-utilities" };
 
 function pill(ctx, x, y, w, h) {
   const r = h / 2;

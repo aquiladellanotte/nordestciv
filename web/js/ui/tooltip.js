@@ -41,6 +41,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
       lines.push(`<span style="color:${esc(t.color || "#efe4c6")}">${glyph(t, 13)}</span> ${esc(it.name || t.name)}${kind}`);
     }
     if (res.length > 4) lines.push(`<span class="muted">+${res.length - 4} more</span>`);
+    if (w.resources.vintage) lines.push(`<span class="muted">Source: ${esc(w.resources.vintage)}${w.resources.license ? " · © OpenStreetMap contributors, ODbL" : ""}</span>`);
   }
   if (city) lines.push(`<span class="muted">Click to open the city</span>`);
   else if (o >= 0) lines.push(`<span class="muted">Click to open ${esc(raw.states[o].name)}</span>`);

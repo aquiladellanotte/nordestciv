@@ -39,11 +39,22 @@ export const WONDER_MOTIF_BY_ID = {
   "nps-MORU": "carved", "nhl-66000377": "quarter", "nps-WRBR": "flight", "nps-GOSP": "spike",
 };
 const UNI_MOTIFS = ["hall", "redhall", "spire"];
+// This map's rules (wonders.json unesco, park, landmark): UNESCO sites by number, cultural properties by their
+// Wikidata type (metrics.types, Italian, first match wins), parks by the ground of their hex. Drawing only.
+Object.assign(WONDER_MOTIF_BY_ID, {
+  "unesco-394": "quarter", "unesco-712": "rotunda", "unesco-797": "quarter", "unesco-824": "forest", "unesco-1237": "peak",
+  "unesco-1363": "mound", "unesco-1533": "quarter", "unesco-1571": "forest", "unesco-1623": "spire",
+});
+const TYPE_MOTIFS = [["ponte", "bridge"], ["canale", "bridge"], ["anfiteatro", "rotunda"], ["teatro", "rotunda"], ["chiesa", "spire"],
+  ["piazza", "obelisk"], ["palazzo", "brickhall"], ["museo", "rotunda"]];
 
-export function wonderMotif(x) {
+export function wonderMotif(x, w = null) {
   const m = WONDER_MOTIF_BY_ID[x?.id];
   if (m) return m;
   if (x?.kind === "university") return UNI_MOTIFS[hashStr(x.id) % 3];
+  const types = x?.metrics?.types;
+  if (Array.isArray(types)) for (const [t, mo] of TYPE_MOTIFS) if (types.includes(t)) return mo;
+  if (x?.rule === "park" && w && Number.isInteger(x.cell)) return w.relief?.[x.cell] >= 2 ? "peak" : nearWater(w, x.cell) ? "coast" : "forest";
   return null; // drawWonder falls back to a generic motif by kind and variant
 }
 
@@ -102,7 +113,7 @@ export function createModel(w) {
     } else if (name === "wonders") {
       m.wonders = (data?.wonders || []).filter(okCell(w)).map((x, k) => ({
         kind: "wonder", data: x, cell: x.cell, wkind: x.kind, prio: (x.rank || 99) * 4 + k * 0.01, minRpx: SITE_RULES.wonder.minRpx(),
-        pref: 90, variant: hashStr(x.id) % 3, motif: wonderMotif(x),
+        pref: 90, variant: hashStr(x.id) % 3, motif: wonderMotif(x, w),
       }));
       m.parks = (data?.wonders || []).filter((x) => x.kind === "natural" && Array.isArray(x.cells) && x.cells.length > 1)
         .map((x) => ({ wonder: x, ...prepareCellSet(w, x.cells) }));

@@ -1,5 +1,6 @@
 import { css } from "../color.js";
-import { esc, popShort } from "../format.js";
+import { esc, int, popShort } from "../format.js";
+import { glyph } from "./icon.js";
 import { isCapital } from "../world.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel } from "./infoPanel.js";
 
@@ -37,16 +38,17 @@ export function openStatePanel(idx, ctx) {
     kind: "state",
     stripe: css(w.stateColor[idx] || [190, 190, 190]),
     title: name,
-    sub: `${esc(abbr)}${geo.fips ? ` · FIPS ${esc(geo.fips)}` : ""}`,
+    sub: `${esc(abbr)}${geo.fips ? ` · ISTAT ${esc(geo.fips)}` : ""}`,
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
       st.yields && { title: "Yields · rank among states", html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${hasEcon && !amen ? gdpRow(st) : ""}` },
       hasEcon && amen && { title: "Amenities &amp; Housing", html: amen + gdpRow(st) },
       st.jobs && { title: "Top industries · where people work", html: industries(st, nation, 8) },
+      st.energy && { title: "Power plants on the map", html: energyHtml(st.energy, w) },
       { title: "Biggest cities", html: cityRows },
       !hasEcon && { title: "Data", html: `<p class="muted">State statistics are not in this data build (states.json is missing).</p>` },
     ],
-    foot: `Source: ${esc(nation.vintage)}${nation.gdp_vintage ? `; GDP: ${esc(nation.gdp_vintage)}` : ""}. Ranks are among the ${count} mapped states + DC (1 = largest).`,
+    foot: `Source: ${esc(nation.vintage)}${nation.gdp_vintage ? `; GDP: ${esc(nation.gdp_vintage)}` : ""}. Ranks are among the ${count} mapped states (1 = largest).`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {
@@ -58,4 +60,22 @@ export function openStatePanel(idx, ctx) {
       });
     },
   });
+}
+
+// states.json energy (MW of the mapped plants by type) with its note: the mapped plants only, not the province's
+// installed capacity. Types with no mapped plant are left out.
+function energyHtml(e, w) {
+  const types = w.resources?.typeById;
+  const rows = Object.entries(e.by_type || {})
+    .filter(([k, v]) => v > 0 || e.sites?.[k] > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => {
+      const t = types?.get(k);
+      const n = e.sites?.[k];
+      return `<div class="stat-row"><span class="sl">${glyph(t, 14)} ${esc(t?.name || k)}</span><span><b>${int(v)} ${esc(e.unit || "")}</b>${
+        n != null ? `<span class="cmp">${int(n)} ${n === 1 ? "plant" : "plants"}</span>` : ""}</span></div>`;
+    });
+  return `${rows.length ? rows.join("") : `<p class="muted">No mapped plant.</p>`}
+    ${e.total != null ? `<div class="stat-row"><span class="sl">Total</span><span><b>${int(e.total)} ${esc(e.unit || "")}</b></span></div>` : ""}
+    ${e.note ? `<p class="muted">${esc(e.note)}</p>` : ""}`;
 }

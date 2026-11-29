@@ -394,7 +394,8 @@ function prepareResources(res) {
   for (const list of byCell.values()) {
     list.sort((a, b) => key(a).cat - key(b).cat || norm.get(b) - norm.get(a) || key(a).rank - key(b).rank);
   }
-  return { types: res.types, typeById, byCell, norm, count: res.items.length };
+  // vintage and licence: the cell tooltip cites them (resources.json from OpenStreetMap stays ODbL)
+  return { types: res.types, typeById, byCell, norm, count: res.items.length, vintage: res.vintage || "", license: res.license || "" };
 }
 
 // --- state outlines (selection highlight) ----------------------------------------------------------------------

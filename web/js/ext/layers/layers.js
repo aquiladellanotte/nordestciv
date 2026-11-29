@@ -42,6 +42,20 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   // While a lens colours the map, roads and rail fade so the data stays readable.
   const lensAlpha = (o) => (o.lens ? 0.55 : 1);
 
+  // Hover on a road or rail hex: the link through it nearest the pointer (its route name, from the file).
+  const linkAt = (list, kind, x, y) => {
+    const g = grid(), cell = g.cellAt(x, y);
+    if (cell < 0 || !Array.isArray(list)) return null;
+    let best = null, bd = Infinity;
+    for (const l of list) {
+      if (l[0] !== cell && l[1] !== cell) continue;
+      const o = l[0] === cell ? l[1] : l[0];
+      const mx = (g.cx(cell) + g.cx(o)) / 2, my = (g.cy(cell) + g.cy(o)) / 2;
+      const d = Math.hypot((g.cx(cell) + mx) / 2 - x, (g.cy(cell) + my) / 2 - y);
+      if (d < bd) { bd = d; best = l; }
+    }
+    return best && bd < 0.8 * g.R ? { kind, cls: best[2], name: best[3] ?? null } : null;
+  };
   const roads = {
     id: "roads", z: 55, minRpx: ROAD_MIN_RPX,
     visible: () => !!on.roads && !!m.net,
@@ -50,6 +64,8 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       ctx.globalAlpha = lensAlpha(o);
       drawRoads(ctx, m.net, vp, o);
     },
+    hit: (x, y) => linkAt(m.data.infrastructure?.roads, "road", x, y),
+    tooltip: (it) => tips.link?.(it, m) ?? null,
   };
   const rail = {
     id: "rail", z: 56, minRpx: ROAD_MIN_RPX,
@@ -59,6 +75,8 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       ctx.globalAlpha = lensAlpha(o);
       drawRail(ctx, m.net, vp, o);
     },
+    hit: (x, y) => linkAt(m.data.infrastructure?.rail, "rail", x, y),
+    tooltip: (it) => tips.link?.(it, m) ?? null,
   };
   const protectedLand = {
     id: "protected", z: 57, minRpx: 3,

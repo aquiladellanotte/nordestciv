@@ -27,10 +27,18 @@ export function install(app) {
   const layers = makeLayers(model, on, { tips, app });
   for (const l of layers) app.registerStaticLayer(l);
 
-  const addToggles = (file) => {
+  model.sources = app.data.sources || []; // tooltips cite sources.json titles
+  // A switch's tooltip names the source the file itself gives (vintage), not the original's US sources.
+  const titleOf = (t, data) => {
+    const v = data?.vintage;
+    if (!v || typeof v !== "object") return t.title;
+    const part = { roads: [v.roads], rail: [v.rail], hubs: [v.ports, v.airports], wonders: Object.values(v) }[t.id];
+    return part ? `${t.label}: ${part.filter(Boolean).join("; ")}${data.license && t.file === "infrastructure" && t.id !== "hubs" ? " (ODbL)" : ""}` : t.title;
+  };
+  const addToggles = (file, data) => {
     for (const t of TOGGLES.filter((x) => x.file === file)) {
       app.ui.addMapToggle({
-        id: t.id, label: t.label, icon: t.icon, title: t.title, default: t.def,
+        id: t.id, label: t.label, icon: t.icon, title: titleOf(t, data), default: t.def,
         get: () => on[t.id],
         set: (v) => {
           on[t.id] = !!v;
@@ -42,7 +50,7 @@ export function install(app) {
 
   const apply = (name, data) => {
     model.setData(name, data);
-    if (data) addToggles(name);
+    if (data) addToggles(name, data);
     app.requestDraw();
   };
   for (const name of ["infrastructure", "military", "wonders", "trade"]) {
