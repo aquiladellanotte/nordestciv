@@ -20,7 +20,7 @@ from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
-from .cities import candidate_cells, point_cell
+from .cities import _fold, alt_names, candidate_cells, point_cell
 from .lenses import COMUNE_LENSES, load_metrics, ratio
 from .yields import economy
 
@@ -89,7 +89,7 @@ def fields(lenses: dict[str, dict]) -> list[dict]:
     for key, (_, label, desc) in LAND.items():
         out.append(_field(key, label, "pct", "quota della terra", "neutral", "worldcover", desc + LAND_NOTE))
     out.append(_field("cbsa", "Città (SLL)", "text", None, "neutral", "situas",
-                      "Id in cities.json del sistema locale del lavoro 2021 a cui appartiene il comune; vuoto per i "
+                      "Codice Istat del sistema locale del lavoro 2021 a cui appartiene il comune; vuoto per i "
                       "comuni di un sistema locale con il centro fuori dalle due regioni, che non è una città della "
                       "mappa."))
     out.append(_field("cell", "Esagono", "int", None, "neutral", "wikidata_comuni",
@@ -299,16 +299,48 @@ def build() -> None:
             raise ValueError(f"city {c['id']}: cities.json members differ from the Situas SLL composition")
     agg = aggregates(metrics, members, published, {**fmt, "tourism_lower_bound": "bool"})
 
+    # (fork) Names the search accepts besides `name`, only for the municipalities that have some.
+    alts = {code: a for code in codes if (a := alt_names(cm["comuni"][code], (wd.get(code) or {}).get("labels")))}
+
     vintage = lens_doc["vintage"]
     write_web("counties.json", {"vintage": vintage, "fields": fs, "columns": columns, "rows": rows,
-                                "aggregates": agg, "merges": merges})
+                                "aggregates": agg, "merges": merges, "alt_names": alts})
     in_city = sum(1 for r in rows if r[columns.index("cbsa")])
     print(f"    {len(rows)} municipalities, {in_city} in a city (SLL), {len(rows) - in_city} in an SLL centred outside "
           f"the regions; {sum(1 for k in range(len(rows)) if not land_n[k])} without land shares; aggregates for "
-          f"{len(agg['cities'])} cities, {len(agg['states'])} provinces")
+          f"{len(agg['cities'])} cities, {len(agg['states'])} provinces; alternative names for {len(alts)}")
 
 
 # ---------------------------------------------------------------- check
+
+
+def _check_alt_names(doc: dict, j: dict, rows: list, cities_path) -> list[tuple[str, str]]:
+    """(fork) SPEC section 5, rule 6: the search accepts both halves of a bilingual name, and a city's alternative
+    names are those of its central municipality."""
+    if "alt_names" not in doc:
+        return [("NOTE", "counties.json has no alt_names (older file)")]
+    alts = doc["alt_names"]
+    folded = {g: {_fold(a) for a in v} for g, v in alts.items()}
+    lacking = []
+    for r in rows:
+        name, g = r[j["name"]], r[j["geoid"]]
+        halves = [h.strip() for h in name.split("/")] if "/" in name else []
+        if any(_fold(h) not in folded.get(g, set()) for h in halves):
+            lacking.append(name)
+    n_bi = sum(1 for r in rows if "/" in r[j["name"]])
+    out = [("FAIL" if lacking else "PASS",
+            f"alt_names: both halves of every bilingual name are searchable ({n_bi} bilingual names; "
+            f"{len(alts)} of {len(rows)} municipalities have alternative names)"
+            + (f"; lacking: {lacking[:5]}" if lacking else ""))]
+    if cities_path.exists():
+        cities = json.loads(cities_path.read_text())
+        if isinstance(cities, list):
+            off = [c.get("name") for c in cities if (c.get("alt_names") or []) != alts.get(c.get("centre"), [])]
+            out.append(("FAIL" if off else "PASS",
+                        f"alt_names: every city has those of its central municipality "
+                        f"({sum(1 for c in cities if c.get('alt_names'))} of {len(cities)} cities have some)"
+                        + (f"; not: {off[:5]}" if off else "")))
+    return out
 
 
 def check(web_dir) -> list[tuple[str, str]]:
@@ -337,6 +369,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     sizes = path.stat().st_size
     (out.append(("PASS", f"counties.json: {len(rows)} rows × {len(cols)} columns, {sizes / 1e3:.0f} kB"))
      if sizes < 400_000 else out.append(("WARN", f"counties.json is {sizes / 1e3:.0f} kB (target under 400 kB)")))
+    out.extend(_check_alt_names(doc, j, rows, Path(web_dir) / "cities.json"))
     agg = doc.get("aggregates")
     if not isinstance(agg, dict):
         out.append(("NOTE", "counties.json has no aggregates block"))

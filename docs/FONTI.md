@@ -863,3 +863,25 @@ Cose emerse:
   dichiarato: il file messo in `data/manual/<fonte>/` viene copiato in `data/raw/` e registrato nel manifest con
   impronta, data di consegna, indirizzo dichiarato e la dicitura che è stato consegnato a mano. Oggi nessuna fonte
   lo usa.
+
+---
+
+## Aggiornamento della Fase 5 (29 novembre 2026)
+
+Una fonte in più, per i nomi dei territori sotto la nebbia; impronta e data sono in `web/data/sources.json`.
+
+| Fonte | Modulo | Cosa è stato scaricato | Rispetto alla ricognizione |
+| --- | --- | --- | --- |
+| F23, Natural Earth | `natural_earth` | `ne_10m_admin_0_countries.geojson` della versione v5.1.2 (13,3 MB) | **Torna in uso**, solo per i nomi dei Paesi confinanti. Indirizzo della scheda F23, versione fissata come nell'originale |
+| F01, confini ISTAT 2026 | `istat_boundaries` | Nessun file nuovo | Il file è nazionale: dello stesso zip ora si tengono anche confine e nome delle altre regioni che entrano nel riquadro |
+
+- **Natural Earth ha i nomi in italiano**: il campo `NAME_IT` c'è per tutti i Paesi del riquadro (Austria,
+  Svizzera, Germania, Slovenia, Croazia). Pubblico dominio. Serve solo per decidere a quale Paese appartiene un
+  esagono di nebbia e come si chiama: confini, terra e acqua restano quelli di ISTAT e WorldCover.
+- **Regioni nel riquadro** (10–14° E, 44–48° N) secondo ISTAT: Lombardia, Friuli-Venezia Giulia, Liguria,
+  Emilia-Romagna, Toscana, Marche. Sotto la nebbia della mappa, che si ferma a 15 km dai confini, ne restano tre
+  con esagoni: Lombardia, Emilia-Romagna e Friuli-Venezia Giulia; e due Paesi, Austria e Svizzera (le etichette e i
+  loro esagoni sono in `web/data/neighbours.json`).
+- **Nomi per la ricerca**: i nomi tedeschi e ladini dei comuni vengono dall'interrogazione Wikidata già scaricata
+  (`wikidata_comuni`, etichette `de` e `lld`) e dalle due forme dei nomi bilingui di Situas: nessun download nuovo.
+  Molte etichette ladine di Wikidata sono copie del nome tedesco o italiano; dove coincidono si scartano.

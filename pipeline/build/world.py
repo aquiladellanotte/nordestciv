@@ -36,7 +36,14 @@ WATER_MIN_SHARE = 0.5  # share of a hex's land-cover pixels that are water befor
 LAKE_MIN_ALT_M = 3  # a water hex whose lowest elevation sample is at least this high is a lake, not sea or lagoon
 COAST_HEXES = 4  # sea within this many hexes of land is "coast" (no depth data is used)
 LAND_MIN_RESIDENTS = 3000  # a water hex inside the regions' outlines with at least this many residents is land
-_LAND_MIN = f"{LAND_MIN_RESIDENTS:,}".replace(",", ".")
+
+
+def _it(n: int) -> str:
+    """A whole number in Italian notation (1.500). Only the number: the separators of the sentence around it stay."""
+    return f"{n:,}".replace(",", ".")
+
+
+_LAND_MIN = _it(LAND_MIN_RESIDENTS)
 WATER_TABLE = [
     {"id": LAND, "name": "Terra", "rule": "Meno di metà dei pixel WorldCover dell'esagono sono acqua permanente (classe 80) o mare aperto (nessun dato), "
      f"oppure l'esagono sta dentro i confini delle due regioni e ha almeno {_LAND_MIN} residenti."},
@@ -60,8 +67,8 @@ VALLEY_SPREAD_M, VALLEY_SHARE = 60, 0.6
 RELIEF_TABLE = [
     {"id": FLAT, "name": "Pianura", "rule": f"Deviazione standard delle quote nell'esagono sotto i {RELIEF_HILLS_STD} m."},
     {"id": HILLS, "name": "Collina", "rule": f"Deviazione standard delle quote di almeno {RELIEF_HILLS_STD} m."},
-    {"id": MOUNTAINS, "name": "Montagna", "rule": f"Deviazione standard di almeno {RELIEF_MOUNTAINS_STD} m, oppure quota media di almeno {RELIEF_MOUNTAINS_MEAN:,} m.".replace(",", ".")},
-    {"id": PEAKS, "name": "Alta montagna", "rule": f"Quota media di almeno {RELIEF_PEAKS_MEAN:,} m.".replace(",", ".")},
+    {"id": MOUNTAINS, "name": "Montagna", "rule": f"Deviazione standard di almeno {RELIEF_MOUNTAINS_STD} m, oppure quota media di almeno {_it(RELIEF_MOUNTAINS_MEAN)} m."},
+    {"id": PEAKS, "name": "Alta montagna", "rule": f"Quota media di almeno {_it(RELIEF_PEAKS_MEAN)} m."},
 ]
 RELIEF_NOTE = (
     "Dal modello Copernicus DEM GLO-90: tutte le quote che cadono nell'esagono (circa 1.000). È un modello di "
@@ -75,16 +82,16 @@ FOREST_MIXED_FROM_M, FOREST_CONIFER_FROM_M = 800, 1200
 # id, key, name, colour, WorldCover codes, rule. Ids and keys are fixed by docs/DATA_CONTRACTS.md.
 COVER = [
     (1, "forest_deciduous", "Bosco di latifoglie", "#4f7a35", [10], f"Il bosco (classe 10) è il gruppo più esteso e la quota media dell'esagono è sotto gli {FOREST_MIXED_FROM_M} m."),
-    (2, "forest_evergreen", "Bosco di conifere", "#2f5a3a", [10], f"Il bosco è il gruppo più esteso e la quota media è di almeno {FOREST_CONIFER_FROM_M:,} m.".replace(",", ".")),
-    (3, "forest_mixed", "Bosco misto", "#43703f", [10], f"Il bosco è il gruppo più esteso e la quota media è tra {FOREST_MIXED_FROM_M} e {FOREST_CONIFER_FROM_M:,} m.".replace(",", ".")),
+    (2, "forest_evergreen", "Bosco di conifere", "#2f5a3a", [10], f"Il bosco è il gruppo più esteso e la quota media è di almeno {_it(FOREST_CONIFER_FROM_M)} m."),
+    (3, "forest_mixed", "Bosco misto", "#43703f", [10], f"Il bosco è il gruppo più esteso e la quota media è tra {FOREST_MIXED_FROM_M} e {_it(FOREST_CONIFER_FROM_M)} m."),
     (4, "scrub", "Arbusteto", "#c9b07a", [20], "Gli arbusteti (classe 20) sono il gruppo più esteso."),
     (5, "grassland", "Muschi e licheni", "#a9b35a", [100], "Muschi e licheni (classe 100) sono il gruppo più esteso."),
     (6, "pasture", "Prati e pascoli", "#8fb04e", [30], "Prati e pascoli (classe 30) sono il gruppo più esteso."),
     (7, "cropland", "Coltivato", "#c2b84e", [40], "I coltivi (classe 40) sono il gruppo più esteso."),
     (8, "wetland", "Zona umida", "#4f8a6e", [90, 95], "Le zone umide (classi 90 e 95) sono il gruppo più esteso."),
-    (9, "urban", "Edificato", "#8a8378", [50], f"L'esagono ha almeno {URBAN_MIN_DENSITY:,} residenti per km² della sua superficie ".replace(",", ".")
-     + f"(almeno {math.ceil(URBAN_MIN_DENSITY * HEX_AREA_KM2):,} residenti), qualunque sia l'uso del suolo, ".replace(",", ".")
-     + "oppure l'edificato (classe 50) è il gruppo più esteso."),
+    (9, "urban", "Edificato", "#8a8378", [50], f"L'esagono ha almeno {_it(URBAN_MIN_DENSITY)} residenti per km² della sua superficie "
+     f"(almeno {_it(math.ceil(URBAN_MIN_DENSITY * HEX_AREA_KM2))} residenti), qualunque sia l'uso del suolo, "
+     "oppure l'edificato (classe 50) è il gruppo più esteso."),
     (10, "barren", "Roccia e suolo nudo", "#bfae95", [60], "Suolo nudo e vegetazione rada (classe 60) sono il gruppo più esteso."),
     (11, "ice", "Neve e ghiaccio", "#e8eef2", [70], "Neve e ghiaccio perenni (classe 70) sono il gruppo più esteso."),
 ]
@@ -92,9 +99,9 @@ COVER_NOTE = (
     "Da ESA WorldCover 2021 (pixel di 10 m): si contano tutti i pixel dell'esagono. Acqua (80) e pixel senza dato sono "
     "esclusi; le quote sono percentuali della terra rimanente, arrotondate all'intero. Un esagono è urbano in due casi: "
     "quando la griglia di popolazione del censimento 2021 vi pone almeno "
-    f"{URBAN_MIN_DENSITY:,} residenti per km², la densità con cui Eurostat riconosce una cella di centro urbano, ".replace(",", ".")
-    + "oppure quando l'edificato di WorldCover è il gruppo più esteso fra i suoi pixel di terra (zone industriali, "
-    "porti, centri storici stretti tra l'acqua). Gli altri esagoni prendono il gruppo più esteso; la quota «developed» "
+    f"{_it(URBAN_MIN_DENSITY)} residenti per km², la densità con cui Eurostat riconosce una cella di centro urbano, "
+    "oppure quando l'edificato di WorldCover è il gruppo più esteso fra i suoi pixel di terra (zone industriali, "
+    "porti, centri storici stretti tra l'acqua). Gli altri esagoni prendono il gruppo più esteso; la quota di edificato "
     "è la quota di pixel edificati di WorldCover. WorldCover ha una sola classe di bosco: la distinzione tra latifoglie, misto e "
     "conifere segue la quota media dell'esagono ed è solo una scelta di disegno, non un dato. La terra fuori dalle due "
     "regioni è disegnata con il suo uso del suolo, sotto la nebbia, ma senza quote percentuali né residenti: lì un "

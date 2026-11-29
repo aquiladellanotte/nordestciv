@@ -35,14 +35,16 @@ class WorldCover(Source):
     info = SourceInfo(
         id="worldcover",
         title=f"ESA WorldCover 10 m {YEAR} {VERSION}",
-        publisher="European Space Agency, WorldCover consortium; hosted on the AWS Open Data Registry",
+        publisher="Agenzia spaziale europea (ESA), consorzio WorldCover; distribuito dal registro AWS Open Data",
         homepage="https://esa-worldcover.org/en/data-access",
-        license=f"CC BY 4.0. © ESA WorldCover project {YEAR} / Contains modified Copernicus Sentinel data ({YEAR}) "
-        "processed by ESA WorldCover consortium",
-        description=f"Land cover in 11 classes on a 10 m grid, from Sentinel-1 and Sentinel-2 images of {YEAR}. Each "
-        "hex's land cover and its land or water status come from all the pixels inside it (about 80,000). Open sea "
-        "has no data in this product and is read as water.",
-        used_for=["Hex land cover", "Forest / cropland / built-up shares", "Land vs. water (sea, lagoon, lakes)"],
+        # The attribution is the one the licence asks for, word for word: it stays in English.
+        license=f"CC BY 4.0. «© ESA WorldCover project {YEAR} / Contains modified Copernicus Sentinel data ({YEAR}) "
+        "processed by ESA WorldCover consortium»",
+        description=f"Uso del suolo in 11 classi su una griglia di 10 m, dalle immagini Sentinel-1 e Sentinel-2 del "
+        f"{YEAR}. L'uso del suolo di ogni esagono, e se è terra o acqua, vengono da tutti i suoi pixel (circa 80.000). "
+        "Il mare aperto non ha dati in questo prodotto e si legge come acqua.",
+        used_for=["Uso del suolo degli esagoni", "Quote di bosco, coltivi ed edificato",
+                  "Terra o acqua (mare, laguna, laghi)"],
     )
 
     def fetch(self, force=False):

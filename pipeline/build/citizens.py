@@ -33,6 +33,12 @@ SPECIALIST_LOW = 0.67
 MIN_SHARE = 0.01
 MAX_HIGH, MAX_LOW = 4, 2  # specialists kept: the strongest over- and under-represented categories
 
+
+def _it(x: float) -> str:
+    """A ratio in Italian notation for the rule text: 1.5 -> "1,5"."""
+    return f"{x:g}".replace(".", ",")
+
+
 NO_SOURCE = "Nessuna fonte comunale nella versione 1: riga vuota (null)"
 
 
@@ -195,8 +201,8 @@ def build() -> None:
             "specialist_high": SPECIALIST_HIGH, "specialist_low": SPECIALIST_LOW, "min_share": MIN_SHARE,
             "max_high": MAX_HIGH, "max_low": MAX_LOW,
             "text": f"Le figure sono arrotondate con il metodo dei resti più grandi, così ogni riga torna esatta. Uno "
-                    f"specialista è una categoria la cui quota è almeno {SPECIALIST_HIGH:g} volte o al massimo "
-                    f"{SPECIALIST_LOW:g} volte quella del Nord-Est (si saltano le categorie sotto l'{MIN_SHARE:.0%} "
+                    f"specialista è una categoria la cui quota è almeno {_it(SPECIALIST_HIGH)} volte o al massimo "
+                    f"{_it(SPECIALIST_LOW)} volte quella del Nord-Est (si saltano le categorie sotto l'{MIN_SHARE:.0%} "
                     f"sia qui sia nel Nord-Est); se ne elencano fino a {MAX_HIGH} sopra e {MAX_LOW} sotto. Nella "
                     f"versione 1 c'è solo la riga dell'età: le altre righe non hanno una fonte comunale e sono vuote. "
                     f"Il Nord-Est è la somma dei comuni delle due regioni; le città sommano solo i loro comuni dentro "

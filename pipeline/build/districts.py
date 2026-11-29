@@ -94,7 +94,7 @@ RULE_TEXT = (
     f"(Istat, registro ASIA delle unità locali: addetti delle imprese, dove lavorano). Il tipo di città prende il "
     f"nome dal distretto più forte, oppure da un distretto con quoziente di almeno {it_num(BADGE_LQ)} e almeno il "
     f"{it_pct(BADGE_SHARE)} degli addetti della città quando c'è, e ha il soprannome della sua specialità quando "
-    f"questa ha un quoziente di almeno {it_num(SPECIALTY_LQ)}. Le soglie sono quelle della mappa americana da cui "
+    f"questa ha un quoziente di almeno {it_num(SPECIALTY_LQ)}. Le soglie sono quelle della mappa originale da cui "
     f"deriva questa, con un'aggiunta di questa mappa: il distretto di una città deve comunque "
     f"avere almeno {it_num(MIN_DISTRICT_JOBS)} addetti, in qualunque modo si qualifichi, perché nelle città piccole "
     f"l'{it_pct(MIN_SHARE)} degli addetti può essere poche decine di persone. Il minimo non vale per i distretti dei "

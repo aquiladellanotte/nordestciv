@@ -81,10 +81,11 @@ RULES = {
              "tonnellate.",
     "airports": "Ogni aeroporto della tabella Eurostat avia_paoa la cui posizione (Wikidata, per codice ICAO) cade in "
                 "un esagono delle due regioni, ordinato per passeggeri trasportati (arrivi più partenze) dell'ultimo "
-                "anno pubblicato; enplanements sono i passeggeri in partenza. Un aeroporto la cui serie si ferma prima "
+                "anno pubblicato; si danno anche i passeggeri in partenza. Un aeroporto la cui serie si ferma prima "
                 f"resta sulla mappa senza passeggeri, con una nota, se ha dati negli ultimi {STALE_YEARS} anni; "
-                "altrimenti si esclude. La classe (hub) segue la regola della FAA statunitense: la quota dei passeggeri in partenza sul totale degli aeroporti italiani che dichiarano "
-                "a Eurostat (grande dall'1%, medio dallo 0,25%, piccolo dallo 0,05%). Nessun dato sulle merci.",
+                "altrimenti si esclude. La classe dello scalo dipende dalla sua quota dei passeggeri in partenza sul "
+                "totale degli aeroporti italiani che dichiarano a Eurostat: grande dall'1%, medio dallo 0,25%, piccolo "
+                "dallo 0,05%, minore sotto. Nessun dato sulle merci.",
 }
 
 

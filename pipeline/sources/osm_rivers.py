@@ -27,14 +27,14 @@ MAIN_ROLES = {"main_stream", ""}  # side streams, anabranches, distributaries an
 class OsmRivers(Source):
     info = SourceInfo(
         id="osm_rivers",
-        title="OpenStreetMap: river relations (waterway=river)",
-        publisher="OpenStreetMap contributors, via the Overpass API",
+        title="OpenStreetMap: relazioni dei fiumi (waterway=river)",
+        publisher="OpenStreetMap contributors, tramite l'API Overpass",
         homepage="https://www.openstreetmap.org/copyright",
-        license="ODbL 1.0. © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Derived files stay "
-        "under ODbL",
-        description="The main stream of every river mapped as a relation inside the map window. Natural Earth, which "
-        "the original map used, lacks the Brenta, the Isarco and the Tagliamento.",
-        used_for=["Rivers on the map"],
+        license="ODbL 1.0. © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Il file derivato "
+        "(world.json) resta sotto ODbL",
+        description="L'asta principale di ogni fiume mappato come relazione nel riquadro della mappa (10–14° E, "
+        "44–48° N). Natural Earth, usata dalla mappa originale, non ha il Brenta, l'Isarco e il Tagliamento.",
+        used_for=["Fiumi sulla mappa"],
     )
 
     def fetch(self, force=False):
@@ -68,7 +68,7 @@ class OsmRivers(Source):
                 })
         base = doc.get("osm3s", {}).get("timestamp_osm_base")
         return {
-            "vintage": f"OpenStreetMap, data as of {base}",
+            "vintage": f"OpenStreetMap, dati al {base}",
             "_files": [FILE],
             "osm_base": base,
             "rivers": sorted(rivers, key=lambda r: r["id"]),

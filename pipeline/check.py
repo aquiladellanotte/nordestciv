@@ -293,6 +293,27 @@ def check_growth(r: Report, docs: dict) -> None:
         r.ok(f"growth: one window {w[0]}→{w[1]} ending at nation.json year; every state and the nation have a rate")
 
 
+def _fold_name(name: str) -> str:
+    """A name as the search compares it (same rule as build/cities.py `_fold`)."""
+    return " ".join(name.replace("\u2019", "'").split()).casefold()
+
+
+def alt_name_errors(name, alts) -> list[str]:
+    """(fork) What is wrong with the `alt_names` of a place displayed as `name`: a list of non-empty strings, each
+    different from the displayed name and from the others (case, spacing and typographic apostrophes ignored)."""
+    if not isinstance(alts, list) or not alts:
+        return ["must be a non-empty list (omit it when there is nothing to add)"]
+    if not all(isinstance(a, str) and a.strip() == a and a for a in alts):
+        return ["every entry must be a non-empty, trimmed string"]
+    folded = [_fold_name(a) for a in alts]
+    errs = []
+    if isinstance(name, str) and _fold_name(name) in folded:
+        errs.append("repeats the displayed name")
+    if len(set(folded)) != len(folded):
+        errs.append("has duplicates")
+    return errs
+
+
 def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> None:
     if not isinstance(cities, list) or not cities:
         r.fail("cities.json: expected a non-empty list")
@@ -331,6 +352,8 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
             r.fail(f"{what}: states {sorted(set(map(str, c['states'])) - abbrs)} are not world.json state abbrs")
         if not (isinstance(c.get("metro"), bool) and isinstance(c.get("capital"), bool)):
             r.fail(f"{what}: metro and capital must be true/false")
+        if "alt_names" in c and (errs := alt_name_errors(c.get("name"), c["alt_names"])):
+            r.fail(f"{what}: alt_names {'; '.join(errs)}")
         _check_econ(r, what, c, yield_keys)
         _check_city_view(r, what, c, ctx, set(ids))
         if r.count("FAIL") - fails_before > 20:
@@ -696,6 +719,15 @@ def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None) -> No
         want = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
         if [row[cols.index("geoid")] for row in rows] != want:
             r.fail("counties.json: rows must be world.json counties, in the same order")
+    alts = doc.get("alt_names", {})  # (fork) optional: names the search accepts, by geoid
+    if not isinstance(alts, dict):
+        r.fail("counties.json: alt_names must be an object {geoid: [names]}")
+    else:
+        names = {row[cols.index("geoid")]: row[cols.index("name")] for row in rows}
+        unknown = [g for g in alts if g not in names]
+        bad = {g: errs for g, a in alts.items() if g in names and (errs := alt_name_errors(names[g], a))}
+        if unknown or bad:
+            r.fail(f"counties.json alt_names: keys not in rows {_sample(unknown)}; bad lists {_sample(list(bad.items()))}")
     if r.count("FAIL") == fails_before:
         r.ok(f"counties.json: {len(rows)} counties × {len(cols)} columns ({doc['vintage']})")
 

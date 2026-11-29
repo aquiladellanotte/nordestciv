@@ -22,15 +22,16 @@ TILES = [(lat, lon) for lat in range(LAT[0], LAT[1]) for lon in range(LON[0], LO
 class CopernicusDem(Source):
     info = SourceInfo(
         id="copernicus_dem",
-        title="Copernicus DEM GLO-90 (2021 release)",
-        publisher="European Space Agency / Copernicus; hosted on the AWS Open Data Registry",
+        title="Copernicus DEM GLO-90 (versione 2021)",
+        publisher="Agenzia spaziale europea (ESA) / Copernicus; distribuito dal registro AWS Open Data",
         homepage="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
-        license="Free Copernicus licence. Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus "
-        "Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
-        description="A digital surface model on a 3 arc-second grid (about 90 m north-south, 65 m east-west here): "
-        "heights include buildings and tree canopy; sea and lagoon are 0. Each hex's elevation and relief come from "
-        "all the samples inside it (about 1,000).",
-        used_for=["Elevation", "Relief (hills, mountains, peaks)", "Telling lakes from sea"],
+        # The credit line is the one the licence prescribes, word for word: it stays in English.
+        license="Licenza Copernicus gratuita. «Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus "
+        "Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved»",
+        description="Un modello digitale della superficie su una griglia di 3 secondi d'arco (qui circa 90 m in "
+        "direzione nord-sud e 65 m in direzione est-ovest): le quote comprendono edifici e chiome degli alberi; mare e "
+        "laguna sono a 0. Quota e rilievo di ogni esagono vengono da tutti i punti che vi cadono (circa 1.000).",
+        used_for=["Quota", "Rilievo (colline, montagne, alta montagna)", "Distinguere i laghi dal mare"],
     )
 
     def fetch(self, force=False):
@@ -46,7 +47,7 @@ class CopernicusDem(Source):
                 lv = t.levels[0]
                 tiles.append({"file": file, "lat": lat, "lon": lon, "width": lv.width, "height": lv.height})
         return {
-            "vintage": "Copernicus DEM GLO-90, 2021 release",
+            "vintage": "Copernicus DEM GLO-90, versione 2021",
             "_files": [t["file"] for t in tiles],
             "tiles": tiles,
         }

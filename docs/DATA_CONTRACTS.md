@@ -28,6 +28,8 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
 | lenses.json, counties.json | Adapted (Phase 4): ten municipal lenses (Istat, MEF, ISPRA) plus the three land-cover lenses; one counties.json row per municipality with an `aggregates` block for cities and provinces. Shape unchanged, additions marked **(fork)**; every lens now requires `year` and `note` |
 | districts.json (optional map-layer file) | Adapted (Phase 3): built from ISTAT ASIA 2024, ATECO 2007 and ISTAT tourism 2025; shape unchanged, additions marked **(fork)**; `government_plaza` and `encampment` dropped, `tourist_district` added |
 | wonders.json, infrastructure.json, resources.json (optional map-layer files) | Adapted (Phase 3): built from Wikidata, EUAP, MUR-USTAT, OpenStreetMap, Eurostat and UNESCO's official list; shape unchanged, additions marked **(fork)**. The `energy` block of states.json is back, from resources.json |
+| neighbours.json (optional map-layer file, **fork**) | New (Phase 5): the names of the neighbouring Italian regions (Istat) and countries (Natural Earth 1:10m) for the fog, with an anchor hex each. Not in the original |
+| cities.json `alt_names`, counties.json `alt_names` | New (Phase 5), **(fork)**: the names the search accepts besides the displayed one (SPEC section 5, rule 6). Additive: nothing displayed changes |
 | trade.json | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
@@ -66,10 +68,18 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
   `Source.discard(rel_path)` forgets a cached file that turned out to be bad. All three wrap `core.fetch`.
   The file formats the standard library does not read are read by hand: polygon shapefiles and dBase tables
   (`core/geo.py`), tiled DEFLATE GeoTIFFs (`core/tiff.py`).
+* **Interims for the fog labels (fork, Phase 5)**: `istat_boundaries` also keeps `neighbours: [{code, name, rings}]`,
+  the other Italian regions (`DEN_REG`, the national file already downloaded) with an outline vertex inside the
+  whole-degree window of `core/region.py`, rings in UTM km like the rest of that interim. `natural_earth` (Natural
+  Earth 1:10m admin-0, pinned to release v5.1.2, public domain) keeps `countries: [{code (ADM0_A3), name (NAME_IT),
+  name_en, rings}]` for the countries other than Italy with a vertex in that window, rings in lon/lat; a country
+  without `NAME_IT` fails the processing. Only `neighbours.py` reads them; the world builder ignores `neighbours`,
+  so no world rebuild follows from them.
 * **Sources that read another interim (fork)**: `wikidata_comuni` keeps only the 842 municipalities of the `situas`
   interim and lists those without coordinates in `missing`, so `situas` must be processed first (sources are
   processed in id order, which already does it). Interim: `comuni: {code: {item, lon, lat, labels: {it, de, lld}}}`
-  (a label is null where the item has none; the labels are not used yet), `missing`, `several_items`,
+  (a label is null where the item has none; **(fork, Phase 5)** the labels feed the `alt_names` of
+  cities.json and counties.json), `missing`, `several_items`,
   `several_coords`, `endpoint` (the endpoint that answered).
 * Under `--offline` (`core.fetch.OFFLINE`, `Source.offline`) sources skip discovery requests and use the newest complete
   cached data; a download of a file that is not cached raises `OfflineError`.
@@ -163,6 +173,8 @@ system (SLL 2021)** whose central municipality is in the two regions: 52 today.
   "id": "0528",                   // 4-digit SLL 2021 code (Istat)
   "name": "Padova", "full": "Sistema locale del lavoro di Padova",   // name: the central municipality's Istat name,
                                   // bilingual where there is one ("Bolzano/Bozen")
+  "alt_names": ["Bolzano", "Bozen", "Bulsan"],  // (fork) only where there are some: the central municipality's
+                                  // counties.json alt_names, for the search; never displayed instead of `name`
   "states": ["PD", "VE"],         // abbrs of the provinces of its members in the regions, most populous first
   "metro": true, "capital": false, // every city: there is no national capital on this map
   "x": 133.8, "y": 204.8,         // map km: the Wikidata point, or the banner cell's centre (see "Position")
@@ -543,6 +555,24 @@ include the suppressed municipalities, as states.json `gdp`); `tourism` follows 
 with a row ÷ residents of all members, with `tourism_lower_bound: true` when a member has no row. Populations equal
 cities.json and states.json (`check`).
 
+**(fork) `alt_names`** (Phase 5, SPEC section 5 rule 6: "the search accepts Italian, German and Ladin"), outside
+`columns` so the Explorer's table does not change:
+
+```jsonc
+"alt_names": {"021061": ["Ortisei", "St. Ulrich", "St. Ulrich in Gröden", "Urtijëi"], "025016": ["Anpezo"]}
+```
+
+geoid → the other names a search should accept for the municipality; a municipality with none is absent. Rule
+(`cities.alt_names`): the two halves of the Istat name when it has two forms (Situas `name_it`, `name_other`: the
+`Bolzano/Bozen` and `San Giovanni di Fassa-Sèn Jan` kind), then the Wikidata labels in Italian, German and Ladin
+(`wikidata_comuni`), in that order, without a trailing qualifier in brackets (Wikidata's disambiguation: "Arco
+(Trentino)", "Val de Zoldo (chemun)"), each kept only if it differs from the displayed `name` and from the names kept
+before it, ignoring case, runs of spaces and the typographic apostrophe. Values come verbatim from the sources
+(Wikidata's Ladin labels include some that are only copies of the German or Italian name; those are dropped as
+repeats). cities.json `alt_names` is the list of the central municipality. `check`: lists of distinct trimmed strings
+that never repeat the displayed name, keys among the rows, both halves of every bilingual name present, every city
+equal to its central municipality.
+
 ## Optional map-layer files
 
 Every file below is **optional**: the app and `check` work without it, and each owning builder validates its own file with
@@ -558,8 +588,8 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
   or a `suppressed` count).
 * Rules that pick things (districts, wonders, routes) are published inside the file as text (`rule` / `rules`) so the UI
   and the Almanac can quote them.
-* **Loading** (browser): `infrastructure`, `military`, `wonders`, `trade` load eagerly right after the first frame (keep
-  each **under ~300 kB**); `citizens`, `districts`, `disasters` load on demand with `app.loadData(name)`.
+* **Loading** (browser): `infrastructure`, `military`, `wonders`, `trade` and **(fork)** `neighbours` load eagerly right
+  after the first frame (keep each **under ~300 kB**); `citizens`, `districts`, `disasters` load on demand with `app.loadData(name)`.
 
 ### citizens.json (lazy)
 
@@ -1007,6 +1037,38 @@ in rule order (unesco, park, university, landmark); `rank` is 1-based within the
   is published (a FAIL otherwise). NOTEs list the UNESCO sites found and, from `_wonders_check` (read only next to the
   shipped web/data: data/interim; a synthetic web_dir gets a NOTE that it is not available), the sites whose
   Wikidata year differs from the official list's and the cross-check comparison.
+
+### neighbours.json (eager, fork)
+
+The names of what lies under the fog, built by `pipeline/build/neighbours.py` (Phase 5, asked by Filippo) from the
+`_world` interim, `istat_boundaries` (`neighbours`) and `natural_earth`. About 1 kB. Not in the original, which does
+not label its foreign land.
+
+```jsonc
+{
+  "version": 1,
+  "vintage": {"regions": "Confini al 1° gennaio 2026", "countries": "Natural Earth v5.1.2 (1:10m)"},
+  "sources": ["istat_boundaries", "natural_earth"],
+  "rule": "Ogni esagono di terra fuori dalle due regioni …",   // the rule below, in Italian, for the Almanac
+  "min_hexes": 10,
+  "labels": [   // most hexes first
+    {"id": "AUT", "kind": "country", "name": "Austria", "hexes": 1938, "cell": 812, "x": 135.1, "y": 18.0},
+    {"id": "03", "kind": "region", "name": "Lombardia", "hexes": 1268, "cell": 7894, "x": 24.68, "y": 186.75}
+  ],
+  "below_min": [],        // territories with fog hexes but fewer than min_hexes: {id, kind, name, hexes}, no label
+  "unnamed_hexes": 21     // fog hexes whose centre falls in no territory of either source (coast, generalised edges)
+}
+```
+
+* **Rule.** Every land hex outside the two regions (world.json `owner == -2`) takes the territory its centre falls in:
+  first the other Italian regions (Istat boundaries, `DEN_REG`; `id` = the 2-digit region code, `kind: "region"`),
+  else the countries of Natural Earth 1:10m (`NAME_IT`; `id` = `ADM0_A3`, `kind: "country"`). A territory is labelled
+  when it has at least `min_hexes` hexes (`hexes`). The anchor `cell` is one of its hexes: the one nearest to the
+  centroid of their centres, among its inner hexes (all six neighbours in the same territory) when it has any; ties
+  to the lower index. `x`, `y` = that cell's centre (map km). Names are verbatim from the sources (Istat writes
+  "Friuli-Venezia Giulia").
+* **Checks** (`neighbours.check`): names non-empty, ids unique, kinds valid, every `hexes` ≥ `min_hexes`, every
+  `cell` a fog land hex (`owner == -2`) inside the grid and the map window, `x`/`y` its centre.
 
 ### disasters.json (lazy)
 

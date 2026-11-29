@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from fractions import Fraction
 from pathlib import Path
 
@@ -53,9 +54,35 @@ POSITION_RULE = (
     "non ne ha, tra quelli in cui cade uno dei suoi punti di campionamento. Le città più popolose scelgono per prime: "
     "se l'esagono è già preso si passa al successivo candidato, poi all'esagono libero di terra più vicino entro due "
     "anelli. x e y sono il punto di Wikidata quando il banner sta sull'esagono che lo contiene, altrimenti il centro "
-    "dell'esagono del banner; il campo position_source dice quale caso (wikidata, wikidata_near, residents)."
+    "dell'esagono del banner; per ogni città i dati dicono se il banner sta sul punto di Wikidata, vicino al punto "
+    "o sull'esagono più popolato."
 )
+ALT_LABELS = ("it", "de", "lld")  # Wikidata labels a search accepts besides the displayed name (SPEC section 5, rule 6)
+QUALIFIER = re.compile(r"\s*\([^()]*\)\s*$")  # "Arco (Trentino)": Wikidata's disambiguation, not part of the name
 NEAREST_RINGS = 10  # ring search radius for a point on water (about 26 km); beyond it every cell is scanned
+
+
+def _fold(name: str) -> str:
+    """A name as a search compares it: case, runs of spaces and the typographic apostrophe do not count."""
+    return " ".join(name.replace("\u2019", "'").split()).casefold()
+
+
+def alt_names(rec: dict, labels: dict | None) -> list[str]:
+    """(fork) The other names a search should accept for a municipality, never displayed: the two halves of a
+    bilingual Istat name (Situas `name_it`, `name_other`), then its Wikidata labels in Italian, German and Ladin
+    (`wikidata_comuni`), each without a trailing qualifier in brackets (Wikidata's disambiguation: "Arco (Trentino)",
+    "Val de Zoldo (chemun)"). A name is kept only when it differs from the displayed name and from the names kept
+    before it, by `_fold`; the order is that one. [] when there is nothing to add."""
+    seen, out = {_fold(rec["name"])}, []
+    for name in (rec.get("name_it"), rec.get("name_other"), *((labels or {}).get(lang) for lang in ALT_LABELS)):
+        if not isinstance(name, str):
+            continue
+        name = QUALIFIER.sub("", name).strip()
+        if not name or _fold(name) in seen:
+            continue
+        seen.add(_fold(name))
+        out.append(name)
+    return out
 
 
 def ring_search(grid: HexGrid, start: int, max_rings: int):
@@ -288,12 +315,14 @@ def build() -> None:
         for r in recs:
             by_prov[r["province"]] = by_prov.get(r["province"], 0) + r["population"][str(growth_years[1])]
         name = comuni[centre]["name"]
+        alts = alt_names(comuni[centre], (wd.get(centre) or {}).get("labels"))
         series = econ.pop("pop_series")
         cities.append(
             {
                 "id": code,
                 "name": name,
                 "full": f"Sistema locale del lavoro di {name}",
+                **({"alt_names": alts} if alts else {}),  # (fork) for the search only
                 "states": [abbr_of[p] for p in sorted(by_prov, key=lambda p: (-by_prov[p], p))],
                 "metro": True,
                 "capital": False,

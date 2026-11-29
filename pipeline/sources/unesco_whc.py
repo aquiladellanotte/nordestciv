@@ -91,7 +91,7 @@ class UnescoWhc(Source):
     info = SourceInfo(
         id="unesco_whc",
         title="UNESCO, Lista del patrimonio mondiale (esportazione XML)",
-        publisher="UNESCO World Heritage Centre",
+        publisher="Centro del patrimonio mondiale dell'UNESCO (UNESCO World Heritage Centre)",
         homepage="https://whc.unesco.org/en/list/",
         license="Nessuna licenza aperta. La pagina «Syndication» del sito (letta il 29 novembre 2026) dice: «Any "
         "republication, online or in any other form, of any UNESCO/WHC data requires prior written authorization»: "
@@ -117,8 +117,8 @@ class UnescoWhc(Source):
         sites = parse_list(ET.parse(self.raw_dir / FILE).getroot())
         print(f"    {len(sites)} World Heritage sites; {sum(1 for s in sites if 'it' in s['iso'])} with Italy")
         return {
-            "vintage": "UNESCO World Heritage Centre, Lista del patrimonio mondiale, consultata il 29 novembre 2026 "
-                       "(solo riscontro, non ripubblicata)",
+            "vintage": "Centro del patrimonio mondiale dell'UNESCO, Lista del patrimonio mondiale, consultata il "
+                       "29 novembre 2026 (solo riscontro, non ripubblicata)",
             "_files": [FILE, TERMS_FILE],
             "sites": sites,
         }
