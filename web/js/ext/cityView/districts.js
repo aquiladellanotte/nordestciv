@@ -17,12 +17,12 @@ const FALLBACK = {
   campus: ["y-science", "🎓"], commercial_hub: ["i-finance", "💰"], industrial_zone: ["i-manufacturing", "🏭"],
   harbor: ["i-transportation", "⚓"], theater_square: ["i-arts", "🎭"], entertainment_complex: ["i-accommodation", "🎡"],
   aerodrome: ["i-transportation", "✈️"], government_plaza: ["i-public_admin", "🏛"], encampment: [null, "⛺"],
-  aqueduct: ["i-utilities", "💧"],
+  aqueduct: ["i-utilities", "💧"], tourist_district: ["i-accommodation", "🏨"], // (fork) hotels and restaurants
 };
 const SHORT = {
   campus: "Campus", commercial_hub: "Commerce", industrial_zone: "Industry", harbor: "Harbor", theater_square: "Theater",
   entertainment_complex: "Leisure", aerodrome: "Aerodrome", government_plaza: "Gov. plaza", encampment: "Encampment",
-  aqueduct: "Aqueduct",
+  aqueduct: "Aqueduct", tourist_district: "Tourism",
 };
 const TIER = { garrison: "Garrison", fortress: "Fortress" };
 
@@ -93,7 +93,7 @@ export function badgeOf(ddata, id) {
 export function badgeHtml(m, ddata) {
   const b = badgeOf(ddata, m.city.id);
   if (!b) return "";
-  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="City type: ${esc(b.text || b.label)} (BLS QCEW ${esc(String(ddata.year || ""))})">
+  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="City type: ${esc(b.text || b.label)} (${esc(ddata.vintage || String(ddata.year || ""))})">
     <span class="cv-type-ic">${icon(b.icon, b.emoji || "◆", { size: 13 })}</span>${esc(b.label)}</span>`;
 }
 
@@ -110,13 +110,17 @@ function districtCard(d, row, ddata, mil) {
   const nat = ddata?.national || {};
   const c = d.cat || {};
   const lb = !!d.lower_bound;
-  const supTip = lb ? ` BLS withheld part of this in ${d.suppressed} member count${d.suppressed === 1 ? "y" : "ies"}, so it is a lower bound.` : "";
+  const supTip = lb ? ` The source withheld part of this in ${d.suppressed} member${d.suppressed === 1 ? "" : "s"}, so it is a lower bound.` : "";
   const facts = [];
   if (d.emp != null) {
     facts.push(`<div><span>Jobs</span><b>${ge(lb)}${compact(d.emp)}</b><small>${d.share != null ? `${pct(d.share, 1)} of the metro` : ""}</small></div>`);
   }
   if (d.avg_pay != null) {
     facts.push(`<div><span>Avg pay</span><b>${money(d.avg_pay)}</b><small>${row?.avg_pay != null ? `metro ${money(row.avg_pay)}` : ""}</small></div>`);
+  }
+  if (d.nights_per_resident != null) {
+    // (fork) tourist district: nights spent per resident (districts.json tourism; "≥" where members are unpublished)
+    facts.push(`<div title="${esc(ddata?.tourism?.note || "")}"><span>Nights / resident</span><b>${d.nights_lower_bound ? "≥" : ""}${dec(d.nights_per_resident, 1)}</b><small>${esc(String(ddata?.tourism?.year || ""))}</small></div>`);
   }
   if (d.strength != null) {
     facts.push(`<div title="Jobs above the national norm: jobs − jobs ÷ LQ (how districts are ranked)"><span>Above norm</span><b>${ge(lb)}${compact(Math.max(0, d.strength))}</b><small>jobs</small></div>`);
@@ -125,7 +129,7 @@ function districtCard(d, row, ddata, mil) {
   if (d.sub && d.subName) {
     // the speciality's own withheld flag (districts.json sub_lower_bound; older files: the top-industries row)
     const slb = d.sub_lower_bound ?? !!(row?.top || []).find((t) => t.naics === d.sub)?.lower_bound;
-    spec = `<p class="cv-dc-sub">${d.via === "specialty" ? "Qualifies through" : "Strongest speciality"}: <b>${esc(d.subName)}</b> ${lqTag(d.sub_lq, slb, slb ? `Location quotient: at least ${dec(d.sub_lq, 2)}× the national share (BLS withheld part of it, so it is a lower bound)` : undefined)}${
+    spec = `<p class="cv-dc-sub">${d.via === "specialty" ? "Qualifies through" : "Strongest speciality"}: <b>${esc(d.subName)}</b> ${lqTag(d.sub_lq, slb, slb ? `Location quotient: at least ${dec(d.sub_lq, 2)}× the national share (the source withheld part of it, so it is a lower bound)` : undefined)}${
       d.sub_emp != null ? ` <small>${ge(slb)}${compact(d.sub_emp)} jobs</small>` : ""}${
       d.via === "specialty" && d.lq != null ? `<br><small>The district's industries as a whole are ${dec(d.lq, 2)}× the national share; this speciality alone passes the rule.</small>` : ""}</p>`;
   }
@@ -151,24 +155,51 @@ function districtCard(d, row, ddata, mil) {
   </div>`;
 }
 
+// The code system of districts.json: ATECO 2007 in this fork (ISTAT ASIA), NAICS in the original (BLS QCEW).
+const codeName = (ddata) => ((ddata?.sources || []).includes("istat_asia") ? "ATECO" : "NAICS");
+
 function topTable(row, ddata) {
   const top = row?.top || [];
   if (!top.length) return "";
   const max = Math.max(...top.map((t) => t.lq || 0), 1);
+  // Pay and the change on a year are left out when the file has none (ASIA: one year, no pay).
+  const pay = top.some((t) => t.avg_pay != null), oty = top.some((t) => t.oty_pct != null);
+  const cols = 3 + pay + oty;
+  const code = codeName(ddata);
   return `<h4 class="cv-h4">Most specialised industries <span class="muted">by location quotient</span></h4>
-  <div class="cv-top" role="table" aria-label="Most specialised industries">
-    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span><span role="columnheader">Jobs</span><span role="columnheader">×US</span><span role="columnheader">Pay</span><span role="columnheader">1 yr</span></div>
+  <div class="cv-top" role="table" aria-label="Most specialised industries"${cols < 5 ? ` style="--cols:${cols}"` : ""}>
+    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span><span role="columnheader">Jobs</span><span role="columnheader">×LQ</span>${
+      pay ? `<span role="columnheader">Pay</span>` : ""}${oty ? `<span role="columnheader">1 yr</span>` : ""}</div>
     ${top.map((t) => {
-      const title = ddata.industries?.[t.naics]?.title || `NAICS ${t.naics}`;
+      const title = ddata.industries?.[t.naics]?.title || `${code} ${t.naics}`;
       const lb = !!t.lower_bound;
-      return `<div class="cv-top-r" role="row" title="${esc(title)} (NAICS ${esc(t.naics)})${lb ? `. Lower bound: BLS withheld it in ${t.suppressed} member count${t.suppressed === 1 ? "y" : "ies"}.` : ""}">
+      return `<div class="cv-top-r" role="row" title="${esc(title)} (${code} ${esc(t.naics)})${lb ? `. Lower bound: the source withheld it in ${t.suppressed} member${t.suppressed === 1 ? "" : "s"}.` : ""}">
         <span role="cell" class="cv-top-n">${esc(title)}<i style="width:${((Math.log(1 + (t.lq || 0)) / Math.log(1 + max)) * 100).toFixed(1)}%"></i></span>
         <span role="cell">${ge(lb)}${compact(t.emp)}</span>
-        <span role="cell"><b>${t.lq != null ? `${ge(lb)}${dec(t.lq, 1)}` : "–"}</b></span>
-        <span role="cell">${money(t.avg_pay)}</span>
-        <span role="cell" class="${t.oty_pct == null ? "" : t.oty_pct >= 0 ? "good" : "bad"}">${signed(t.oty_pct)}</span></div>`;
+        <span role="cell"><b>${t.lq != null ? `${ge(lb)}${dec(t.lq, 1)}` : "–"}</b></span>${
+        pay ? `<span role="cell">${money(t.avg_pay)}</span>` : ""}${
+        oty ? `<span role="cell" class="${t.oty_pct == null ? "" : t.oty_pct >= 0 ? "good" : "bad"}">${signed(t.oty_pct)}</span>` : ""}</div>`;
     }).join("")}
   </div>`;
+}
+
+/** (fork) ISTAT's own specialisation class of the city (districts.json istat_class), shown as a cross-check. */
+export function istatClassHtml(row) {
+  const c = row?.istat_class;
+  if (!c) return "";
+  return `<p class="cv-istat" title="${esc(c.class_name || "")}">ISTAT class <b>${esc(c.group || c.class || "")}</b> · ${esc(c.group_name || c.class_name || "")}${
+    c.class_name ? ` <small>(${esc(c.class_name)})</small>` : ""}</p>`;
+}
+
+/** (fork) Nights spent per resident (districts.json cities[id].tourism) with the file's caveats; "" when unknown. */
+export function tourismHtml(row, ddata) {
+  const t = row?.tourism, info = ddata?.tourism || {};
+  if (!t || t.nights_per_resident == null) return "";
+  const ge2 = t.lower_bound ? "≥" : "";
+  const flags = Object.values(info.flags || {});
+  return `<div class="cv-tour"><p><b>${ge2}${dec(t.nights_per_resident, 1)}</b> nights per resident in ${esc(String(info.year || ""))}
+    <small>· ${ge2}${compact(t.nights)} nights${t.lower_bound && Array.isArray(t.members) ? ` · ${t.members[0]} of ${t.members[1]} members published` : ""}</small></p>
+    ${flags.map((f) => `<p class="cv-note">${esc(f)}.</p>`).join("")}${info.note ? `<p class="cv-note">${esc(info.note)}</p>` : ""}</div>`;
 }
 
 /** The Districts section body. ddata: districts.json (undefined while loading, null when missing). */
@@ -181,11 +212,13 @@ export function districtsHtml(m, ddata, mil) {
   const b = badgeOf(ddata, id);
   let lead;
   if (!row) {
-    lead = `<p class="cv-lead">BLS publishes no county employment for ${esc(m.city.name)}'s member counties, so it has no industry districts.</p>`;
+    lead = `<p class="cv-lead">The source has no employment for ${esc(m.city.name)}'s members, so it has no industry districts.</p>`;
   } else {
-    const cnt = row.counties ? ` from ${row.counties[0]} of ${row.counties[1]} member count${row.counties[1] === 1 ? "y" : "ies"}` : "";
+    const cnt = row.counties ? ` from ${row.counties[0]} of ${row.counties[1]} member${row.counties[1] === 1 ? "" : "s"}` : "";
+    // average pay only where the file has it (null in this fork)
+    const payTxt = row.avg_pay != null ? `, average pay ${money(row.avg_pay)}${ddata.national?.avg_pay != null ? ` (national ${money(ddata.national.avg_pay)})` : ""}` : "";
     lead = `<p class="cv-lead">${b?.district ? `<b class="cv-type-l" style="--tc:${esc(b.color)}">${esc(b.label)}</b> · ${esc(b.text || "")}. ` : ""}${
-      int(row.emp)} jobs counted${esc(cnt)}, average pay ${money(row.avg_pay)} (U.S. ${money(ddata.national?.avg_pay)}).</p>`;
+      int(row.emp)} jobs counted${esc(cnt)}${payTxt}.</p>${istatClassHtml(row)}`;
   }
   const cards = list.length
     ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata, mil)).join("")}</div>`
@@ -194,13 +227,13 @@ export function districtsHtml(m, ddata, mil) {
   return `${lead}
     ${cards}
     ${topTable(row, ddata)}
+    ${tourismHtml(row, ddata) ? `<h4 class="cv-h4">Tourism</h4>${tourismHtml(row, ddata)}` : ""}
     <div class="cv-schematic">
       <p><b>◆ On the map</b> each district stands as a plaque on a metro hex near the city. The positions are schematic: they show what the metro specialises in, not where the jobs are.</p>
     </div>
     <details class="cv-more cv-rule"><summary>How districts are chosen</summary>
       <p>${esc(ddata.rule?.text || "")}</p>${milRule}
-      <p>QCEW counts jobs where the employer is, not where workers live; it leaves out the self-employed, most farm workers, railroads and uniformed military.</p>
     </details>
-    <p class="cv-note">${esc(ddata.vintage || "BLS QCEW")}, all ownerships (federal and state only for the Government plaza and Encampment). ×N = location quotient; ≥ = a lower bound (BLS withheld a county's figure).${
+    <p class="cv-note">${esc(ddata.vintage || "")}. ×N = location quotient${ddata.national?.area ? ` against ${esc(ddata.national.area)}` : ""}; ≥ = a lower bound.${
       mil && list.some((d) => d.military) ? ` Encampment tier: ${esc(typeof mil.vintage === "object" ? [mil.vintage.installations, mil.vintage.acs].filter(Boolean).join("; ") : mil.vintage || "")}.` : ""}</p>`;
 }

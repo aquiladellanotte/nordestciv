@@ -26,9 +26,11 @@ export const ADVISORS = [
   { id: "explorer", name: "Explorer", role: "Cartographer", color: "#9a7bc9", dark: "#1e1236", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
 ];
 // The data files each advisor is built on. An advisor whose files have all loaded as missing (null) is left out of
-// the council and the tab strip until they exist (Phases 3-4); Prosperity also needs an income figure somewhere.
+// the council and the tab strip until they exist; Prosperity also needs an income figure somewhere.
+// Commerce and Culture are built around FAF freight flows and NPS / religion / CDC figures: with only this map's
+// infrastructure.json or wonders.json they would show US categories and empty tiles, so they wait for those files.
 const NEEDS = {
-  energy: ["resources"], military: ["military"], commerce: ["trade", "infrastructure"], culture: ["wonders", "disasters", "counties"],
+  energy: ["resources"], military: ["military"], commerce: ["trade"], culture: ["disasters", "counties"],
 };
 const READY = { prosperity: (d) => (d.cities || []).some((c) => c.median_income != null || c.home_value != null) };
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));

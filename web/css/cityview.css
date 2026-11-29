@@ -305,6 +305,13 @@
 .cv-top { font-size: 11.5px; }
 .cv-top-r { display: grid; grid-template-columns: minmax(0, 1fr) 46px 40px 46px 46px; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px dashed rgba(201,164,92,.14); font-variant-numeric: tabular-nums; }
 .cv-top-r > span:not(:first-child) { text-align: right; }
+.cv-top[style*="--cols:3"] .cv-top-r { grid-template-columns: minmax(0, 1fr) 52px 44px; } /* no pay, no 1-year change */
+.cv-istat { margin: 4px 0 8px; font-size: 11.5px; line-height: 1.4; color: var(--ink-dim, #b9ab8a); }
+.cv-istat b { color: var(--ink); }
+.cv-ptype { margin: 6px 0 2px; } /* quick panel: city type + ISTAT class */
+.cv-ptype .cv-istat { margin: 4px 0 0; }
+.cv-tour p { margin: 2px 0; }
+.cv-tour b { font-size: 15px; color: var(--ink); }
 .cv-top-hd { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); border-bottom: 1px solid rgba(201,164,92,.3); }
 .cv-top-n { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 3px; }
 .cv-top-n i { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, #8a6d34, #9fd76a); }

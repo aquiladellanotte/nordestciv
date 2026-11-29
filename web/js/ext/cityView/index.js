@@ -11,7 +11,7 @@
 //     handed to render/banners.js as app.state.cityBadges; districts.json loads the first time the map is zoomed in
 //     that far (or a City View opens).
 import { buildModel, placeDistricts } from "./model.js";
-import { badgeOf } from "./districts.js";
+import { badgeOf, badgeHtml, istatClassHtml } from "./districts.js";
 import { createMapLayer } from "./mapLayer.js";
 import { createBannerFocus } from "./bannerFocus.js";
 import { render, goToSection } from "./screen.js";
@@ -76,6 +76,14 @@ export async function install(app) {
       p.innerHTML = `The metro's specialised districts are in the City View. <button type="button">Districts ›</button>`;
       p.querySelector("button").onclick = () => openCityView(city, { section: "districts" });
       sec.appendChild(p);
+      // The city type and ISTAT's own class of the SLL as a cross-check (SPEC section 6), under the panel's head.
+      const head = panel.querySelector(".cp-head");
+      if (head && !head.querySelector(".cv-ptype")) {
+        const t = document.createElement("div");
+        t.className = "cv-ptype";
+        t.innerHTML = `${badgeHtml({ city }, dd)}${istatClassHtml(dd.cities?.[city.id])}`;
+        head.querySelector(".cv-open") ? head.insertBefore(t, head.querySelector(".cv-open")) : head.appendChild(t);
+      }
     }, () => {});
   }
   app.panels.city = (city, ctx) => {
