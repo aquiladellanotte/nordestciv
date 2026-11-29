@@ -1,5 +1,6 @@
 """Provinces ("states" in the data contract): the same economic profile as a city, ranks, name, region, official
-area, land-cover shares and a label anchor.
+area, land-cover shares, a label anchor and the MW of the power plants mapped in resources.json (`energy`, not the
+province's total capacity: see resources.py).
 
 The economic profile sums the province's municipalities from the `_comuni` interim (all on the 2026 codes, see
 yields.py), with two published figures: `population` must equal Istat's provincial total (the build fails
@@ -26,7 +27,7 @@ from ..core.region import HEX_KM
 from ..core.store import load_interim, write_web
 from .yields import YIELDS, economy
 
-REQUIRES = ["_world", "world.json", "_comuni", "situas"]
+REQUIRES = ["_world", "world.json", "_comuni", "situas", "resources.json"]
 PRODUCES = ["states.json"]
 
 # Suggested font height range, map km: the original's 14..110 km on 25 km hexes, scaled to this map's hexes.
@@ -128,6 +129,33 @@ def land_shares(world: dict, s: int) -> dict | None:
     return {k: round(sum(pct[k][i] for i in cells) / len(cells) / 100, 3) for k in PCT_KEYS}
 
 
+ENERGY_NOTE = ("Conta solo le centrali sulla mappa: impianti da 10 MW in su con potenza indicata in OpenStreetMap. "
+               "La maggior parte delle centrali non ha la potenza in OpenStreetMap, quindi questa non è la potenza "
+               "installata della provincia.")
+
+
+def energy_by_state() -> dict[str, dict] | None:
+    """abbr → {unit, total, by_type, sites, note} summed from resources.json items of every MW type
+    (provinces without a mapped site get zeros under "", the default row); None if resources.json is not built."""
+    path = WEB_DATA / "resources.json"
+    if not path.exists():
+        return None
+    res = json.loads(path.read_text())
+    mw_types = [t["id"] for t in res["types"] if t["unit"] == "MW"]
+    mw: dict[str, dict] = {}
+    sites: dict[str, dict] = {}
+    for it in res["items"]:
+        if it["type"] in mw_types and it.get("state"):
+            mw.setdefault(it["state"], dict.fromkeys(mw_types, 0))[it["type"]] += it["value"] or 0
+            sites.setdefault(it["state"], dict.fromkeys(mw_types, 0))[it["type"]] += 1
+    out = {}
+    for abbr in ["", *mw]:
+        by_type = {k: round(v) for k, v in mw.get(abbr, dict.fromkeys(mw_types, 0)).items()}
+        out[abbr] = {"unit": "MW", "total": sum(by_type.values()), "by_type": by_type,
+                     "sites": sites.get(abbr, dict.fromkeys(mw_types, 0)), "note": ENERGY_NOTE}
+    return out
+
+
 def province_economy(comuni: dict, years: dict, fips: str, published: dict, sbs_name: str) -> dict:
     """The economic profile of province `fips`, with the published population and value added (see above)."""
     recs = [r for r in comuni.values() if r["province"] == fips]
@@ -154,6 +182,9 @@ def build() -> None:
     meta = json.loads((WEB_DATA / "world.json").read_text())["states"]
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
+    energy = energy_by_state()
+    if energy is None:
+        print("    resources.json not built yet: energy left null")
     states = []
     for i, m in enumerate(meta):
         if names.get(m["fips"][-2:]) != m["name"]:
@@ -171,7 +202,7 @@ def build() -> None:
                 "ranks": {},
                 "label": label_anchor(grid, owner, i, m["name"]),
                 "land": land_shares(world, i),
-                "energy": None,
+                "energy": dict(energy.get(m["abbr"]) or energy[""]) if energy is not None else None,
             }
         )
     for y in YIELDS:
