@@ -585,7 +585,9 @@ Nights spent come from `istat_tourism` (2025). About 300 kB: load on demand.
   "version": 1, "vintage": "ASIA unità locali 2024", "year": 2024,
   "sources": ["istat_asia", "istat_ateco", "istat_tourism", "situas"],
   "rule": {"min_lq": 1.25, "min_jobs": 1000, "min_share": 0.01, "specialty_lq": 3.0, "specialty_jobs": 5000,
-           "specialty_share": 0.005, "max_per_city": 5, "harbor_needs_water": true, "badge_lq": 6.0,
+           "specialty_share": 0.005,
+           "min_district_jobs": 250,                          // (fork) floor for any district, broad or specialty
+           "max_per_city": 5, "harbor_needs_water": true, "badge_lq": 6.0,
            "badge_share": 0.03, "college_share": null,        // no IPEDS rule here
            "text": "…(Italian; quote this in the UI)…", "county_note": "…"},
   "catalog": [{
@@ -645,7 +647,10 @@ ASIA does not cover public administration or the armed forces.
 
 * **Rule** (also in `rule.text`): as in the original. A district appears when its summed LQ ≥ 1.25 and it has
   ≥ 1,000 persons employed or ≥ 1% of the city's (`via: "broad"`), or when one of its specialities has LQ ≥ 3 with
-  ≥ 5,000 persons employed or ≥ 0.5% of the city's, never under 1,000 (`via: "specialty"`). The listed speciality
+  ≥ 5,000 persons employed or ≥ 0.5% of the city's, never under 1,000 (`via: "specialty"`). **(fork)** Either way
+  a district needs ≥ `rule.min_district_jobs` (250) persons employed: this map's addition to the original's
+  thresholds (a declared derogation from SPEC section 6, approved), because 1% of a small Alpine SLL is a few dozen
+  people. It applies to the `counties` districts too. The listed speciality
   (`sub`) is the one with the **highest LQ** (SPEC section 6; the original took the most persons employed above the
   norm) among those that pass the specialty test, or, when none does, among those with ≥ 1,000 and LQ > 1; ties go
   to more persons employed, then the lower code. Ranked by `strength` (as in the original: for a district that

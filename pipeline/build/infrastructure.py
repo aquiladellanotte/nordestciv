@@ -17,8 +17,10 @@ named by its national `ref` (A4, A22, SPV…). Rail: one tier, every way tagged 
 
 Airports: every airport of Eurostat's avia_paoa whose position (Wikidata, by ICAO code) falls in a hex inside the two
 regions; passengers of the latest year in the dataset; an airport whose series stops earlier stays, with passengers
-null and a note if it has data in the last STALE_YEARS years. Ports: every port of Eurostat's mar_go_aa whose UN/LOCODE position falls in a hex inside the two
-regions; a port without coordinates in UN/LOCODE is left out and listed. A site's `cell` is the land cell of the
+null and a note if it has data in the last STALE_YEARS years. Ports: every port of Eurostat's mar_go_aa whose position
+falls in a hex inside the two regions, the position being that of the Wikidata item carrying the port's UN/LOCODE
+(P1937; see transport_hubs.locode_table for the rule when several do); a port without such an item is left out and
+listed. A site's `cell` is the land cell of the
 regions at its point, or the nearest one up to SITE_RINGS hexes away (ports in the lagoon); x/y stay the true position.
 """
 
@@ -38,7 +40,7 @@ from ..core.store import load_interim, load_interim_payload, write_web
 from .world import chain_lines, clip_polyline
 
 REQUIRES = ["_world", "world.json", "cities.json", "osm_infrastructure", "eurostat_transport", "wikidata_airports",
-            "unlocode"]
+            "wikidata_ports"]
 PRODUCES = ["infrastructure.json"]
 
 SCALE = HEX_KM / 25.0  # the original's hexes were 25 km
@@ -354,8 +356,9 @@ def build_airports(loc: Locator, euro: dict, coords: dict) -> tuple[list[dict], 
     return out, year, unplaced, stale
 
 
-def build_ports(loc: Locator, euro: dict, locode: dict) -> tuple[list[dict], int | None, list[str]]:
-    """(ports, year, Eurostat codes without UN/LOCODE coordinates). Aggregates ("Italy - …") are not ports."""
+def build_ports(loc: Locator, euro: dict, places: dict) -> tuple[list[dict], int | None, list[str]]:
+    """(ports, year, Eurostat codes without coordinates). `places`: the wikidata_ports interim's {UN/LOCODE: {item,
+    lon, lat, name, kind}}. Aggregates ("Italy - …") are not ports."""
     real = {c: p for c, p in euro["ports"].items() if not (p.get("name") or "").startswith("Italy")}
     years = [int(y) for p in real.values() for y, v in p["years"].items() if v["tonnes"] is not None]
     year = max(years) if years else None
@@ -364,7 +367,7 @@ def build_ports(loc: Locator, euro: dict, locode: dict) -> tuple[list[dict], int
     rank = {c: k for k, c in enumerate(order, 1)}
     out, missing = [], []
     for code, p in sorted(real.items()):
-        ll = locode.get(p["locode"])
+        ll = places.get(p["locode"])
         if not ll or ll["lon"] is None:
             missing.append(f"{code} {p.get('name')}")
             continue
@@ -373,7 +376,8 @@ def build_ports(loc: Locator, euro: dict, locode: dict) -> tuple[list[dict], int
             continue
         out.append({"id": p["locode"], "name": p.get("name") or ll["name"], "type": "coastal", "rank": rank.get(code),
                     "tons": tons[code], "domestic": None, "foreign": None, "imports": None, "exports": None,
-                    "year": year, "unit": "t", "eurostat": code, **at})  # unit, eurostat: (fork)
+                    "year": year, "unit": "t", "eurostat": code, "wikidata": ll["item"],  # (fork)
+                    "position": ll.get("kind"), **at})  # (fork) what the Wikidata item is: port, comune or other
     out.sort(key=lambda p: (p["rank"] is None, p["rank"] or 0))
     return out, year, missing
 
@@ -400,14 +404,14 @@ def build() -> None:
     euro_payload = load_interim_payload("eurostat_transport")
     euro = euro_payload["data"]
     airports, a_year, unplaced, stale = build_airports(loc, euro, load_interim("wikidata_airports")["airports"])
-    ports, p_year, no_coords = build_ports(loc, euro, load_interim("unlocode")["ports"])
+    ports, p_year, no_coords = build_ports(loc, euro, load_interim("wikidata_ports")["places"])
 
     osm_vintage = osm_payload["vintage"]
     doc = {
         "version": 1,
         "vintage": {"roads": osm_vintage, "rail": osm_vintage, "ports": f"Eurostat mar_go_aa, {p_year}",
                     "airports": f"Eurostat avia_paoa, {a_year}"},
-        "sources": ["osm_infrastructure", "eurostat_transport", "wikidata_airports", "unlocode"],
+        "sources": ["osm_infrastructure", "eurostat_transport", "wikidata_airports", "wikidata_ports"],
         "license": LICENSE,  # (fork) rule 15: files derived from OpenStreetMap are ODbL
         "rules": RULES,
         "road_classes": ROAD_CLASSES,
@@ -429,7 +433,7 @@ def build() -> None:
           + (f"; Italian ICAO codes without coordinates: {unplaced}" if unplaced else "")
           + (f"; left out, series stopped more than {STALE_YEARS} years before {a_year}: {stale}" if stale else ""))
     print(f"    ports {p_year}: " + ", ".join(f"{p['id']} {p['name']} {p['tons']} t (#{p['rank']})" for p in ports)
-          + f"; Italian ports without UN/LOCODE coordinates (left out): {no_coords}")
+          + f"; Italian ports without a Wikidata position (left out): {no_coords}")
 
 
 # ------------------------------------------------------------------ check

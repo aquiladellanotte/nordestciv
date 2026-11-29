@@ -26,7 +26,8 @@ def build() -> None:
         if used is not None and len(names) < len(used):
             print(f"    ! {s.id}: {len(used) - len(names)} used file(s) missing from manifest")
         files = [
-            {"file": name, "url": m["url"], "retrieved": m["retrieved"], "sha256": m["sha256"], "bytes": m["bytes"]}
+            {"file": name, "url": m["url"], "retrieved": m["retrieved"], "sha256": m["sha256"], "bytes": m["bytes"],
+             **({"delivery": m["delivery"]} if m.get("delivery") else {})}  # a hand-delivered file says so
             for name in names
             for m in [manifest[name]]
         ]

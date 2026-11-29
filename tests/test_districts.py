@@ -113,12 +113,34 @@ class RuleTest(unittest.TestCase):
             self.assertEqual("tourist_district" in self.ids(ds), passes, emp)
 
     def test_small_city_passes_by_share(self):
-        # 3,000 persons employed: 100 hotel jobs are 3.3% (>= MIN_SHARE) although under MIN_JOBS
+        # 20,000 persons employed: 300 hotel jobs are 1.5% (>= MIN_SHARE) although under MIN_JOBS
         a = asia()
-        a["comuni"]["005"] = rec(3_000, {"I": 1_000}, {"55": 100, "56": 900}, {"551": 100})
-        ds = D.evaluate(D.Metrics(a), ["005"], 3_000, wet=False, catalog=self.cat)
+        a["comuni"]["005"] = rec(20_000, {"I": 1_800}, {"55": 300, "56": 1_500}, {"551": 300})
+        ds = D.evaluate(D.Metrics(a), ["005"], 20_000, wet=False, catalog=self.cat)
         t = next(d for d in ds if d["id"] == "tourist_district")
-        self.assertEqual((t["via"], t["sub"]), ("broad", None))  # 100 < MIN_JOBS: no speciality
+        self.assertEqual((t["via"], t["sub"]), ("broad", None))  # 300 < MIN_JOBS: no speciality
+
+    def test_floor_of_persons_employed(self):
+        # 2,000 persons employed: hotels and restaurants pass LQ and share at 249 and at 250; the floor decides
+        self.assertEqual(D.MIN_DISTRICT_JOBS, 250)
+        for emp, passes in ((249, False), (250, True)):
+            a = asia()
+            a["comuni"]["007"] = rec(2_000, {"I": emp}, {"56": emp})
+            ds = D.evaluate(D.Metrics(a), ["007"], 2_000, wet=False, catalog=self.cat)
+            self.assertEqual("tourist_district" in self.ids(ds), passes, emp)
+
+    def test_floor_leaves_badge_logic_alone(self):
+        # A city whose only sub-floor district is not its strongest keeps the same badge district
+        a = asia()
+        a["comuni"]["008"] = rec(2_000, {"C": 1_000, "I": 249}, {"15": 500, "56": 249}, {"151": 0})
+        a2 = asia()
+        a2["comuni"]["008"] = rec(2_000, {"C": 1_000, "I": 250}, {"15": 500, "56": 250}, {"151": 0})
+        b1 = D.badge_for(D.badge_district(D.evaluate(D.Metrics(a), ["008"], 2_000, wet=False, catalog=self.cat)))
+        ds2 = D.evaluate(D.Metrics(a2), ["008"], 2_000, wet=False, catalog=self.cat)
+        b2 = D.badge_for(D.badge_district(ds2))
+        self.assertEqual(self.ids(ds2), ["industrial_zone", "tourist_district"])
+        self.assertEqual(b1, b2)
+        self.assertEqual(b1["district"], "industrial_zone")
 
     def test_harbor_needs_water(self):
         a = asia()

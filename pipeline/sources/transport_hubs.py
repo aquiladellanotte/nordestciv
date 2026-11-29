@@ -12,10 +12,10 @@ Three sources:
                          fallback (as wikidata_comuni). Eurostat's airport codes are "IT_" + ICAO.
   The port names come from Eurostat's REP_MAR code list (TSV); names starting "Italy" are national aggregates
   (offshore installations, other ports, confidential data), not ports.
-* `unlocode`           – the UN/LOCODE code list (UNECE), as republished in CSV by the "datasets" project on GitHub:
-                         the Italian locations with the port function and their coordinates, given to the arc-minute
-                         ("4526N 01220E"), so a port's position is indicative (about 1 km). Eurostat's port codes are
-                         "IT_" + an extra character + the five-character UN/LOCODE (IT_0ITVCE → ITVCE).
+* `wikidata_ports`     – the coordinates of every Wikidata item with an Italian UN/LOCODE (P1937 starting with "IT"),
+                         one SPARQL query with the same endpoints and checks as `wikidata_airports`. Eurostat's port
+                         codes are "IT_" + an extra character + the five-character UN/LOCODE (IT_0ITVCE → ITVCE). The
+                         code is often on the town (Venezia, Chioggia), not on a port item: see locode_table().
 
 Live services without versions: the sha256 in the manifest is what pins a run.
 """
@@ -25,7 +25,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import re
 import urllib.parse
 
 from ..core import fetch
@@ -257,75 +256,112 @@ class WikidataAirports(Source):
         }
 
 
-# --------------------------------------------------------------------------------------------- UN/LOCODE
+# --------------------------------------------------------------------------------------------- Wikidata (UN/LOCODE)
 
-UNLOCODE_BASE = "https://raw.githubusercontent.com/datasets/un-locode/main/"
-UNLOCODE_FILES = {"code-list.csv": "data/code-list.csv", "datapackage.json": "datapackage.json"}
-_COORD = re.compile(r"^\s*(\d{2})(\d{2})([NS])\s+(\d{3})(\d{2})([EW])\s*$")
-
-
-def parse_coordinates(text: str) -> tuple[float, float] | None:
-    """UN/LOCODE 'DDMM[N|S] DDDMM[E|W]' (degrees and minutes) -> (lon, lat); None if blank or malformed."""
-    m = _COORD.match(text or "")
-    if not m:
-        return None
-    lat_d, lat_m, ns, lon_d, lon_m, ew = m.groups()
-    if int(lat_m) >= 60 or int(lon_m) >= 60:
-        return None
-    lat = int(lat_d) + int(lat_m) / 60
-    lon = int(lon_d) + int(lon_m) / 60
-    lat, lon = (-lat if ns == "S" else lat), (-lon if ew == "W" else lon)
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        return None
-    return round(lon, 5), round(lat, 5)
+PORT_CLASSES = ("Q44782", "Q283202")  # port, harbour (an instance of either or of a subclass of either)
+COMUNE_OF_ITALY = "Q747074"
+LOCODE_QUERY = f"""PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?item ?code ?coord ?port ?comune ?label_it WHERE {{
+  ?item wdt:P1937 ?code .
+  FILTER(STRSTARTS(?code, "{COUNTRY}"))
+  OPTIONAL {{ ?item wdt:P625 ?coord . }}
+  OPTIONAL {{ VALUES ?port {{ {" ".join("wd:" + q for q in PORT_CLASSES)} }} ?item wdt:P31/wdt:P279* ?port . }}
+  OPTIONAL {{ ?item wdt:P31 ?comune . FILTER(?comune = wd:{COMUNE_OF_ITALY}) }}
+  OPTIONAL {{ ?item rdfs:label ?label_it . FILTER(LANG(?label_it) = "it") }}
+}}"""
+LOCODE_FILE = "locode_it.json"
 
 
-def locode_ports(text: str, country: str = COUNTRY) -> dict[str, dict]:
-    """{LOCODE: {name, subdivision, function, status, lon, lat}} for `country`'s locations with the port function
-    ("1" in the first position of Function). lon/lat are null where the list gives no coordinates."""
-    out = {}
-    for r in csv.DictReader(io.StringIO(text.lstrip("﻿"))):
-        if (r.get("Country") or "").strip() != country:
+def check_locode_result(result) -> None:
+    """Raise ValueError unless `result` is a SPARQL JSON result with the query's variables."""
+    if not isinstance(result, dict) or not isinstance(result.get("results", {}).get("bindings"), list):
+        raise ValueError("no results.bindings")
+    missing = {"item", "code", "coord", "port", "comune"} - set(result.get("head", {}).get("vars", []))
+    if missing:
+        raise ValueError(f"variables missing from the head: {sorted(missing)}")
+
+
+def locode_table(result: dict) -> tuple[dict, list[str]]:
+    """({UN/LOCODE: {item, lon, lat, name, kind}}, [codes on several items]) from a SPARQL JSON result.
+
+    Codes are compared without spaces and in capitals ('IT VCE' = 'ITVCE'). Several items with the same code (the
+    port and its town; sometimes an airport too): an instance of port or harbour (or a subclass) wins, then a
+    comune of Italy, then any other item; within each, an item with coordinates, then the lowest item number.
+    Several best-rank coordinates: the lowest (longitude, latitude). `kind` is "port", "comune" or "other"."""
+    items: dict[str, dict[str, dict]] = {}
+    for b in result["results"]["bindings"]:
+        code = "".join(b.get("code", {}).get("value", "").split()).upper()
+        if not code or "item" not in b:
             continue
-        func = r.get("Function") or ""
-        if not func.startswith("1"):
-            continue
-        code = country + (r.get("Location") or "").strip()
-        ll = parse_coordinates(r.get("Coordinates") or "")
-        out[code] = {"name": (r.get("Name") or "").strip(), "subdivision": (r.get("Subdivision") or "").strip() or None,
-                     "function": func, "status": (r.get("Status") or "").strip() or None,
-                     "lon": ll[0] if ll else None, "lat": ll[1] if ll else None}
-    return dict(sorted(out.items()))
+        it = items.setdefault(code, {}).setdefault(b["item"]["value"],
+                                                   {"port": False, "comune": False, "coords": set(), "labels": set()})
+        it["port"] |= "port" in b
+        it["comune"] |= "comune" in b
+        if "coord" in b and (p := parse_point(b["coord"]["value"])) is not None:
+            it["coords"].add(p)
+        if "label_it" in b:
+            it["labels"].add(b["label_it"]["value"])
+    out, several = {}, []
+    for code, cands in sorted(items.items()):
+        if len(cands) > 1:
+            several.append(code)
+        iri = min(cands, key=lambda i: (not cands[i]["port"], not cands[i]["comune"], not cands[i]["coords"],
+                                        _qnum(i)))
+        it = cands[iri]
+        lon, lat = min(it["coords"]) if it["coords"] else (None, None)
+        out[code] = {"item": iri.rsplit("/", 1)[-1], "lon": lon, "lat": lat,
+                     "name": min(it["labels"]) if it["labels"] else None,
+                     "kind": "port" if it["port"] else "comune" if it["comune"] else "other"}
+    return out, several
 
 
-class UnLocode(Source):
+class WikidataPorts(Source):
     info = SourceInfo(
-        id="unlocode",
-        title="UN/LOCODE: codici e coordinate dei porti italiani",
-        publisher="UNECE (UN/LOCODE), ripubblicato in CSV dal progetto «datasets» su GitHub",
-        homepage="https://unece.org/trade/cefact/unlocode-code-list-country-and-territory",
-        license="Licenza dei dati non chiara: il progetto «datasets» applica ODC-PDDL 1.0 solo al proprio lavoro "
-        "(script, colonne, formato) e rimanda a UNECE per i dati. Fonte: UNECE, UN/LOCODE",
-        description="Elenco dei codici di località per il commercio e i trasporti delle Nazioni Unite. Si tengono le "
-        "località italiane con la funzione di porto e le loro coordinate, date al primo d'arco (circa 1 km): la "
-        "posizione dei porti sulla mappa è indicativa (il porto di Venezia cade nel centro storico, non a Marghera).",
+        id="wikidata_ports",
+        title="Wikidata: coordinate delle località italiane per codice UN/LOCODE",
+        publisher="Wikidata (Wikimedia Foundation e contributori)",
+        homepage="https://www.wikidata.org/",
+        license="CC0 1.0. Wikidata (CC0)",
+        description="Per ogni elemento con un codice UN/LOCODE italiano (proprietà P1937, codici che iniziano per IT): "
+        "le coordinate (P625), il nome in italiano e se è un porto o un comune. Una sola interrogazione SPARQL. Serve a "
+        "collocare sulla mappa i porti di Eurostat, il cui codice contiene l'UN/LOCODE (IT_0ITVCE → ITVCE). Il codice "
+        "sta spesso sul comune, non sul porto: in quel caso la posizione è quella del comune ed è indicativa.",
         used_for=["Porti: posizione sulla mappa"],
     )
 
     def fetch(self, force=False):
-        for name, rel in UNLOCODE_FILES.items():
-            self.download(UNLOCODE_BASE + rel, name, force=force)
+        last = None
+        for base in SPARQL_INSTANCES:
+            try:
+                path = self.download(f"{base}?{urllib.parse.urlencode({'query': LOCODE_QUERY})}", LOCODE_FILE,
+                                     force=force, headers=SPARQL_HEADERS)
+                try:
+                    check_locode_result(json.loads(path.read_text(encoding="utf-8")))
+                except ValueError as exc:  # a 200 cut short by the endpoint's time limit
+                    self.discard(LOCODE_FILE)
+                    raise ValueError(f"not a complete SPARQL JSON result ({exc})") from exc
+                return
+            except fetch.OfflineError:
+                raise
+            except Exception as exc:  # unreachable, overloaded or rate-limiting: try the next endpoint
+                print(f"      {base} failed ({exc})")
+                last = exc
+        raise last
 
     def process(self):
-        ports = locode_ports((self.raw_dir / "code-list.csv").read_text(encoding="utf-8"))
-        pkg = json.loads((self.raw_dir / "datapackage.json").read_text(encoding="utf-8"))
-        licenses = [l.get("name") or l.get("title") or l.get("path") for l in pkg.get("licenses", [])]
-        print(f"    {len(ports)} Italian port locations, {sum(p['lon'] is not None for p in ports.values())} with "
-              f"coordinates; licence in datapackage.json: {licenses}")
-        version = pkg.get("version")
+        result = json.loads((self.raw_dir / LOCODE_FILE).read_text(encoding="utf-8"))
+        check_locode_result(result)
+        places, several = locode_table(result)
+        entry = fetch.read_manifest(self.id).get(LOCODE_FILE, {})
+        when = italian_date(entry["retrieved"]) if entry.get("retrieved") else None
+        kinds = {k: sum(1 for p in places.values() if p["kind"] == k) for k in ("port", "comune", "other")}
+        print(f"    {len(places)} Italian UN/LOCODE codes on Wikidata items ({kinds}); {len(several)} on several items")
         return {
-            "vintage": f"UN/LOCODE {version}" if version else "UN/LOCODE",
-            "_files": list(UNLOCODE_FILES),
-            "license": licenses,
-            "ports": ports,
+            "vintage": f"Wikidata, consultato il {when}" if when else "Wikidata",
+            "_files": [LOCODE_FILE],
+            "endpoint": entry.get("url", "").split("?", 1)[0] or None,
+            "places": places,
+            "several_items": several,
         }

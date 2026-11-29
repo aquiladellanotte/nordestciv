@@ -33,29 +33,23 @@ from ..core.paths import WEB_DATA
 from ..core.store import load_interim, load_interim_payload, write_web
 from ..sources.wikidata_sites import is_component_id, site_key
 
-REQUIRES = ["_world", "istat_boundaries", "wikidata_sites", "euap", "mur_ustat", "wikidata_comuni", "cities.json"]
+REQUIRES = ["_world", "istat_boundaries", "wikidata_sites", "unesco_whc", "euap", "mur_ustat", "wikidata_comuni",
+            "cities.json"]
 PRODUCES = ["wonders.json"]
-SOURCES = ["wikidata_sites", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"]
+SOURCES = ["wikidata_sites", "unesco_whc", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"]
 
 TOTAL = 40  # wonders in all: every UNESCO site, N_PARKS parks, every university, then cultural properties
 N_PARKS = 10
 PARK_TYPES = ("PNZ", "PNR")  # EUAP: national parks; regional and provincial nature parks
 PARK_MIN_SHARE = 0.1  # of the hexes a park's polygon covers, the share that must be land of the regions
-PER_HEX = 2  # cultural properties per hex (as swissciv)
+PER_HEX = 2  # wonders per hex, counting every rule: a cultural property enters only a hex holding fewer (decided
+# by Filippo, 29 November 2026; rules 1-3 take precedence and are never dropped, so their hexes may hold more)
 EUAP_YEAR = 2010  # the 6th update of the EUAP list
 NATURAL_CRITERIA = {"vii", "viii", "ix", "x"}  # UNESCO criteria (vii)-(x) are the natural ones
 KINDS = {"natural", "recreation", "coastal", "monument", "university", "landmark"}
 RULE_ORDER = ["unesco", "park", "university", "landmark"]
 RULE_SOURCE = {"unesco": "wikidata_sites", "park": "euap", "university": "mur_ustat", "landmark": "wikidata_sites"}
 
-# The inscription year is left null for every site: Wikidata's World Heritage designation date is wrong for at least
-# one site (Dolomiti: 1998, not its inscription year), and the World Heritage Centre's own list (whc.unesco.org) answered
-# every request on 29 November 2026 with a Cloudflare JavaScript challenge (HTTP 403), so neither the file nor its
-# terms of use could be read.
-UNESCO_YEAR_NOTE = (
-    "L'anno di iscrizione non è indicato: in Wikidata è sbagliato per almeno un sito, e l'elenco ufficiale del "
-    "Centro del patrimonio mondiale non è stato raggiungibile dalla pipeline."
-)
 PLACE_TEXT = (
     "Un luogo conta come dentro le due regioni se l'esagono che contiene il suo punto è terra del Veneto o del "
     "Trentino-Alto Adige; un punto su un esagono d'acqua dentro i confini delle due regioni (laguna, lago) passa "
@@ -189,10 +183,12 @@ def site_groups(items: list[dict]) -> dict[str, dict]:
     return out
 
 
-def unesco_sites(loc, items: list[dict]) -> tuple[list[dict], set[str]]:
+def unesco_sites(loc, items: list[dict], official: dict | None = None) -> tuple[list[dict], set[str]]:
     """(wonders, Wikidata items taken). A site counts when one of its components, or the site's own point, is in the
     two regions. Position: the component in the regions with the most sitelinks (ties: lower item number); without
-    one, the site's own point. Ranked by UNESCO site number."""
+    one, the site's own point. Ranked by UNESCO site number. `official`: {site number: unesco_whc site}; the year of
+    inscription comes from there (null for a site the list lacks); Wikidata's is kept as `year_wikidata`."""
+    official = official or {}
     out, taken = [], set()
     for key, g in sorted(site_groups(items).items(), key=lambda kv: int(kv[0])):
         site, comps = g["site"], g["components"]
@@ -205,12 +201,14 @@ def unesco_sites(loc, items: list[dict]) -> tuple[list[dict], set[str]]:
             continue
         name, lang = label((site or rep)["labels"])
         crit = (site or {}).get("criteria") or []
+        wd_years = sorted(int(s[:4]) for s in (site or {}).get("start") or [] if s[:4].isdigit())
         taken |= {rep["item"]} | ({site["item"]} if site else set())
         out.append({
             "id": f"unesco-{key}", "name": name or (site or rep)["item"], "short": name or (site or rep)["item"],
             "kind": "natural" if crit and set(crit) <= NATURAL_CRITERIA else "landmark",
             "rule": "unesco", "rank": None,
-            "metrics": {"unesco_id": key, "wikidata": site["item"] if site else None, "year": None,  # see UNESCO_YEAR_NOTE
+            "metrics": {"unesco_id": key, "wikidata": site["item"] if site else None, "year": (official.get(key) or {}).get("year"),
+                        "year_wikidata": wd_years[0] if wd_years else None,
                         "criteria": crit, "components": len(comps), "components_inside": len(inside),
                         "placed_at": rep["item"], "placed_at_name": label(rep["labels"])[0],
                         "label": lang if site else None},
@@ -335,9 +333,10 @@ def admitted(item: dict, soft: set[str], hard: set[str]) -> tuple[bool, list[str
 
 
 def landmarks(loc, items: list[dict], admitted_names: dict, soft: set[str], hard: set[str], taken: set[str],
-              quota: int) -> tuple[list[dict], dict]:
+              quota: int, placed: list[dict] = ()) -> tuple[list[dict], dict]:
     """(wonders, stats). Admitted items in the regions, not taken by the UNESCO rule, by sitelinks (ties: lower item
-    number), at most PER_HEX per hex, the first `quota`."""
+    number), the first `quota` that find room: an item enters only a hex holding fewer than PER_HEX wonders so far,
+    counting the wonders of the other rules already `placed` and the cultural properties before it."""
     stats = {"admitted": 0, "outside": 0, "excluded": [], "taken": [], "capped": []}
     cands = []
     for it in items:
@@ -356,7 +355,7 @@ def landmarks(loc, items: list[dict], admitted_names: dict, soft: set[str], hard
             continue
         cands.append((it, types, pos))
     cands.sort(key=lambda t: (-(t[0]["sitelinks"] or 0), _qnum(t[0]["item"])))
-    out, per_hex = [], Counter()
+    out, per_hex = [], Counter(w["cell"] for w in placed)
     for it, types, pos in cands:
         if len(out) == quota:
             break
@@ -376,6 +375,16 @@ def landmarks(loc, items: list[dict], admitted_names: dict, soft: set[str], hard
     return out, stats
 
 
+def official_crosscheck(loc, official: dict, found: list[str]) -> dict:
+    """The sites of the official list with a point (component `poi` or the site's own point) in the two regions, by
+    the same position rule as the wonders, against the site numbers found through Wikidata. Reported, never used to
+    change the result."""
+    inside = sorted((sid for sid, s in official.items() if any(loc.place(lon, lat) for lon, lat in s["points"])),
+                    key=int)
+    return {"official_in_regions": inside, "found": sorted(found, key=int),
+            "only_official": [s for s in inside if s not in found], "only_wikidata": [s for s in found if s not in inside]}
+
+
 # --- rule texts ---------------------------------------------------------------------------------------------------
 
 
@@ -388,7 +397,7 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
           n_eligible_parks: int) -> list[dict]:
     return [
         {"id": "unesco", "kind": "landmark", "kinds": ["natural", "landmark"], "year": None,
-         "sources": ["wikidata_sites"],
+         "sources": ["wikidata_sites", "unesco_whc"],
          "text": f"I {counts['unesco']} siti del patrimonio mondiale UNESCO che hanno il sito stesso o almeno una sua "
                  "componente nelle due regioni, secondo Wikidata (identificativo UNESCO, proprietà P757). Una sola "
                  "meraviglia per sito: le componenti di un sito seriale (le Dolomiti, le ville palladiane) e i "
@@ -396,7 +405,8 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
                  "nelle due regioni con più pagine nei progetti Wikimedia (sitelinks di Wikidata); se il sito non ha "
                  "componenti, sul suo "
                  "punto. I siti naturali (soli criteri UNESCO dal vii al x) sono meraviglie naturali, gli altri beni "
-                 "culturali. In ordine di numero UNESCO. " + UNESCO_YEAR_NOTE + " " + PLACE_TEXT + " " + NAME_TEXT},
+                 "culturali. In ordine di numero UNESCO. L'anno di iscrizione viene dalla Lista del patrimonio mondiale "
+                 "del Centro del patrimonio mondiale UNESCO. " + PLACE_TEXT + " " + NAME_TEXT},
         {"id": "park", "kind": "natural", "kinds": ["natural"], "year": EUAP_YEAR, "sources": ["euap"],
          "text": f"I {counts['park']} parchi più estesi tra i {n_eligible_parks} parchi nazionali e parchi naturali "
                  "regionali o provinciali con terra nelle due regioni, secondo l'Elenco ufficiale delle aree protette "
@@ -420,7 +430,10 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
                  f"insediamenti, divisioni amministrative, montagne e altri oggetti geografici naturali, aree "
                  f"protette, eventi e opere d'arte (salvo che la stessa classe sia anche uno dei tipi ammessi: un "
                  f"convento è un edificio anche se Wikidata lo fa discendere dagli insediamenti) e sempre "
-                 f"imprese, impianti sportivi e università. Al più {PER_HEX} per esagono; niente che sia già un sito UNESCO o la "
+                 f"imprese, impianti sportivi e università. Un bene culturale entra solo in un esagono che ha meno di "
+                 f"{PER_HEX} meraviglie, contando quelle di tutte le regole: i siti UNESCO, i parchi e le università "
+                 "hanno la precedenza e restano anche dove sono già di più; chi non trova posto si salta e si passa "
+                 "al successivo in classifica. Niente che sia già un sito UNESCO o la "
                  "componente su cui sta la sua meraviglia. A parità di pagine, l'elemento Wikidata più vecchio (numero più "
                  "basso). "
                  + PLACE_TEXT + " " + NAME_TEXT},
@@ -433,20 +446,24 @@ def build() -> None:
     loc = Locator(world, load_interim("istat_boundaries"), cities)
     wd_p, euap_p, mur_p = (load_interim_payload(n) for n in ("wikidata_sites", "euap", "mur_ustat"))
     wd, mur = wd_p["data"], mur_p["data"]
+    whc_p = load_interim_payload("unesco_whc")
+    official = {s["id"]: s for s in whc_p["data"]["sites"]}
     points = load_interim("wikidata_comuni")["comuni"]
 
-    u, taken = unesco_sites(loc, wd["unesco"])
+    u, taken = unesco_sites(loc, wd["unesco"], official)
     p, more_parks, left_parks = parks(loc, euap_p["data"]["areas"])
     un, unplaced = universities(loc, mur["universities"], points)
     quota = max(0, TOTAL - len(u) - len(p) - len(un))
     soft, hard = set(wd["excluded_soft"]), set(wd["excluded_hard"])
-    lm, stats = landmarks(loc, wd["landmarks"], wd["admitted"], soft, hard, taken, quota)
+    lm, stats = landmarks(loc, wd["landmarks"], wd["admitted"], soft, hard, taken, quota, u + p + un)
+    if len(lm) < quota:
+        print(f"    ! only {len(lm)} cultural properties of {quota}: the sitelinks floor stops the list")
     w = u + p + un + lm
     counts = Counter(x["rule"] for x in w)
     n_parks = len(p) + len(more_parks)
     doc = {
         "version": 1,
-        "vintage": {"unesco": wd_p.get("vintage"), "parks": euap_p.get("vintage"), "universities": mur_p.get("vintage"),
+        "vintage": {"unesco": wd_p.get("vintage"), "unesco_list": whc_p.get("vintage"), "parks": euap_p.get("vintage"), "universities": mur_p.get("vintage"),
                     "landmarks": wd_p.get("vintage")},
         "sources": SOURCES,
         "rules": rules(counts, wd["sitelinks_floor"], wd["admitted"], wd["excluded_soft"], wd["excluded_hard"],
@@ -456,6 +473,7 @@ def build() -> None:
                      "enrolled": sum(x["enrolled"] or 0 for x in mur["universities"]) if all(
                          x["enrolled"] is not None for x in mur["universities"]) else None,
                      "enrolled_year": ", ".join(mur["years"]) or None},
+        "unesco_check": official_crosscheck(loc, official, [x["metrics"]["unesco_id"] for x in u]),  # (fork)
         "wonders": w,
     }
     write_web("wonders.json", doc)

@@ -14,6 +14,12 @@ previous request to it ended. The registry lives in this process only.
 download_prefix() is the same for big sorted text files of which only one block
 of lines is needed; discard() forgets a cached file that turned out to be bad.
 
+adopt_manual() is the one exception to "every file is downloaded here": when a publisher cannot be reached by the
+pipeline (a browser check, a login wall) and a person has downloaded the file by hand and put it in
+data/manual/<source_id>/, the file is copied into data/raw/<source_id>/ and its manifest entry says so plainly
+(a `delivery` record: by hand, by whom, when, and whether the address it is declared to come from was verified),
+so it never looks like an ordinary download. sources.json carries that record.
+
 OFFLINE (set by `python -m pipeline ... --offline`) means "use only what is
 cached": download() of a missing file and url_exists() raise OfflineError.
 Sources should consult it to skip discovery requests when cached data exists.
@@ -33,7 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from .paths import RAW
+from .paths import MANUAL, RAW
 from .store import atomic_write_text
 
 USER_AGENT = "nordestciv/0.1 (open data pipeline)"
@@ -46,6 +52,10 @@ _LAST_REQUEST: dict[str, float] = {}  # host -> time.monotonic() when the last r
 
 class OfflineError(RuntimeError):
     """A network request was needed while running with --offline."""
+
+
+class ManualFileMissing(FileNotFoundError):
+    """A source needs a hand-delivered file that is not in data/manual/<source_id>/."""
 
 
 class UnexpectedContentError(RuntimeError):
@@ -285,3 +295,62 @@ def discard(source_id: str, rel_path: str) -> None:
     manifest = read_manifest(source_id)
     if manifest.pop(rel_path, None) is not None:
         atomic_write_text(manifest_path(source_id), json.dumps(manifest, indent=2, sort_keys=True))
+
+
+def manual_path(source_id: str, rel_path: str) -> Path:
+    return MANUAL / source_id / rel_path
+
+
+def adopt_manual(
+    source_id: str, rel_path: str, *, declared_url: str, delivered: str, delivered_by: str,
+    url_verified: bool = False, note: str = "", force: bool = False,
+) -> Path:
+    """Copy the hand-delivered data/manual/<source_id>/<rel_path> to data/raw/<source_id>/<rel_path> and record it.
+
+    The manifest entry has the usual url / sha256 / bytes / retrieved (here: the date of delivery, `delivered`,
+    ISO) plus `delivery`: {how: "by hand", by: `delivered_by`, delivered, adopted (when the pipeline copied it),
+    url_verified (whether `declared_url` is known to be the file's address), manual_file, note}. A raw copy already
+    recorded is kept unless `force`. Local only: works under --offline. Raises ManualFileMissing, saying where the
+    file must go, when it is not there.
+    """
+    dest = RAW / source_id / rel_path
+    entry = read_manifest(source_id).get(rel_path)
+    if dest.exists() and entry and entry.get("delivery") and not force:
+        return dest
+    src = manual_path(source_id, rel_path)
+    if not src.is_file():
+        raise ManualFileMissing(
+            f"{source_id}: {rel_path} could not be downloaded from {declared_url} and no hand-delivered copy was "
+            f"found: download it with a browser and put it at {src}"
+        )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    digest, size = hashlib.sha256(), 0
+    try:
+        with open(src, "rb") as fin, open(tmp, "wb") as out:
+            while chunk := fin.read(1 << 20):
+                out.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+        tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    manifest = read_manifest(source_id)
+    manifest[rel_path] = {
+        "url": declared_url,
+        "sha256": digest.hexdigest(),
+        "bytes": size,
+        "retrieved": delivered,
+        "delivery": {
+            "how": "by hand",
+            "by": delivered_by,
+            "delivered": delivered,
+            "adopted": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "url_verified": bool(url_verified),
+            "manual_file": f"data/manual/{source_id}/{rel_path}",
+            **({"note": note} if note else {}),
+        },
+    }
+    atomic_write_text(manifest_path(source_id), json.dumps(manifest, indent=2, sort_keys=True))
+    print(f"    ⇐ {source_id}/{rel_path}: hand-delivered copy adopted ({size / 1e6:.1f} MB, sha256 {digest.hexdigest()[:12]}…)")
+    return dest

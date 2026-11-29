@@ -21,8 +21,9 @@ addetti.
 
 ## La regola, in parole semplici
 
-Le soglie sono **copiate dall'originale americano** (usaciv), come chiede SPEC §6. L'originale ha soglie esplicite
-per tutto, quindi la soglia di riserva di SPEC (quoziente 1,5) non è servita.
+Le soglie sono **copiate dall'originale americano** (usaciv), come chiede SPEC §6, con **un'aggiunta di questa
+mappa**: il minimo assoluto di 250 addetti del punto 3 (vedi sotto). L'originale ha soglie esplicite per tutto,
+quindi la soglia di riserva di SPEC (quoziente 1,5) non è servita.
 
 1. Un distretto **compare** se il quoziente delle sue attività è **almeno 1,25** e i suoi addetti sono **almeno
    1.000 oppure almeno l'1% degli addetti della città** (via "ampia").
@@ -30,16 +31,18 @@ per tutto, quindi la soglia di riserva di SPEC (quoziente 1,5) non è servita.
    **almeno 5.000 addetti oppure lo 0,5% degli addetti della città**, e comunque **mai meno di 1.000** (via
    "specialità": per esempio Verona, dove la manifattura nel complesso pesa come in Italia ma la lavorazione della
    carne pesa 5,6 volte).
-3. Per essere presa in considerazione una specialità deve avere almeno 1.000 addetti e un quoziente sopra 1. La
+3. **In ogni caso un distretto deve avere almeno 250 addetti**, sia che passi per la via ampia sia che passi per
+   una specialità. È l'unica soglia che l'originale non ha: vedi la sezione "Il minimo di 250 addetti".
+4. Per essere presa in considerazione una specialità deve avere almeno 1.000 addetti e un quoziente sopra 1. La
    specialità mostrata è quella con il **quoziente più alto** tra quelle che superano la prova del punto 2 (se
    nessuna la supera, tra tutte quelle valide); a parità di quoziente vince quella con più addetti. Così vuole SPEC
    §6 ("il settore con il quoziente più alto"); l'originale sceglieva invece quella con più addetti in più della
    norma italiana, e la regola di SPEC prevale.
-4. I distretti di una città si **ordinano** per addetti in più della norma italiana (addetti − addetti ÷
+5. I distretti di una città si **ordinano** per addetti in più della norma italiana (addetti − addetti ÷
    quoziente; per un distretto che passa per una specialità conta la specialità con più addetti in più), come
    nell'originale; se ne tengono al massimo **5**.
-5. Il **porto** richiede anche che la città abbia un esagono sull'acqua, accanto all'acqua o su un fiume della mappa.
-6. Il **tipo di città** (il soprannome sul banner) viene dal distretto più forte, salvo che un altro distretto della
+6. Il **porto** richiede anche che la città abbia un esagono sull'acqua, accanto all'acqua o su un fiume della mappa.
+7. Il **tipo di città** (il soprannome sul banner) viene dal distretto più forte, salvo che un altro distretto della
    città sia estremo (quoziente di almeno **6** e almeno il **3%** degli addetti): allora vince quello. Il soprannome
    è quello della **specialità** se questa ha un quoziente di almeno **3**, altrimenti quello generico del
    distretto. Una città senza distretti non ha tipo ("diversificata").
@@ -254,12 +257,46 @@ Venezia "portuali e dei cantieri navali".
 Le soglie dell'originale sono pensate per aree metropolitane americane da centinaia di migliaia di addetti. Qui ci
 sono SLL con meno di 4.000 addetti (Malcesine 2.879, Primiero San Martino di Castrozza 3.167, Storo 3.627):
 
-- La regola dell'1% degli addetti fa comparire distretti minuscoli nelle città piccole: 15 città hanno un
-  "Acquedotto e diga" con poche decine o centinaia di addetti (Asiago 63, Pieve di Cadore 86).
 - Il minimo di 1.000 addetti per una specialità esclude le specialità delle città piccole: a Malcesine o Cortina
   nessun gruppo arriva a 1.000, e gli articoli sportivi di Montebelluna (265 addetti) non contano.
 
 Sono decisioni per Filippo.
+
+## Il minimo di 250 addetti (deciso con Filippo il 29 novembre 2026)
+
+Con le sole soglie dell'originale, la regola dell'1% degli addetti della città faceva comparire, nei piccoli sistemi
+locali alpini, distretti di poche decine di persone: il Complesso per lo svago di Malcesine con 30 addetti,
+l'Acquedotto di Asiago con 63. Per questo un distretto deve ora avere **almeno 250 addetti**, in qualunque modo si
+qualifichi. È una deroga dichiarata a SPEC §6 ("le soglie si copiano dall'originale"), approvata da Filippo; nel file
+è il campo `rule.min_district_jobs`.
+
+Effetto sulle 52 città: i distretti passano da **88 a 71**. Ne escono 17, tutti Acquedotto e diga (10) o Complesso
+per lo svago (7):
+
+| Città | Distretto | Addetti | Quoziente |
+| --- | --- | --- | --- |
+| Bressanone | Acquedotto e diga | 241 | 1,48 |
+| Pieve di Soligo | Acquedotto e diga | 240 | 2,35 |
+| Malles Venosta | Acquedotto e diga | 156 | 3,43 |
+| Pieve di Cadore | Acquedotto e diga | 86 | 1,70 |
+| Silandro | Acquedotto e diga | 84 | 1,58 |
+| Vipiteno | Acquedotto e diga | 85 | 1,42 |
+| Primiero San Martino di Castrozza | Acquedotto e diga | 85 | 3,76 |
+| Badia | Acquedotto e diga | 79 | 1,42 |
+| Storo | Acquedotto e diga | 79 | 3,04 |
+| Asiago | Acquedotto e diga | 63 | 1,98 |
+| Tione di Trento | Complesso per lo svago | 153 | 1,50 |
+| Badia | Complesso per lo svago | 104 | 1,66 |
+| Cortina d'Ampezzo | Complesso per lo svago | 91 | 2,19 |
+| Cavalese | Complesso per lo svago | 87 | 1,36 |
+| San Giovanni di Fassa | Complesso per lo svago | 71 | 1,36 |
+| Malé | Complesso per lo svago | 68 | 1,42 |
+| Malcesine | Complesso per lo svago | 30 | 1,30 |
+
+Restano 5 Acquedotti e 4 Complessi per lo svago. Nessuna città cambia tipo né distretto più forte, e nessuna resta
+senza distretti per questo (l'unica città senza distretti è Egna, già prima). Le prove di plausibilità passano come
+prima. Il minimo vale anche per i distretti dei singoli comuni (blocco `counties`): lì i distretti passano da 1.163 a
+526 e i comuni con almeno un distretto da 782 a 485, perché molti comuni hanno poche centinaia di addetti in tutto.
 
 **Scelta della specialità (deciso il 29 novembre 2026).** La specialità si sceglie per quoziente più alto, come dice
 SPEC §6, e non per addetti in più della norma come nell'originale. Le due regole danno la stessa specialità in tutte

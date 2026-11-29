@@ -15,7 +15,8 @@ The rule (published in the file as `rule`), copied from the original:
 * It **appears** when that LQ is at least MIN_LQ and it has at least MIN_JOBS persons employed or MIN_SHARE of the
   city's ("broad"), or when one of its specialities (`sub`, 3-digit ATECO groups) has an LQ of at least SPECIALTY_LQ
   with at least SPECIALTY_JOBS persons employed or SPECIALTY_SHARE of the city's, and never under MIN_JOBS
-  ("specialty").
+  ("specialty"). (Fork) Either way a district needs at least MIN_DISTRICT_JOBS persons employed: this map's addition,
+  because MIN_SHARE of a small Alpine SLL is a few dozen people.
 * The listed speciality (`sub`) is the one with the highest LQ (SPEC section 6, which here overrides the original's
   "most persons employed above the norm") among those that pass the specialty test, or, when none does, among those
   with at least MIN_JOBS persons employed and LQ > 1; ties go to more persons employed, then the lower code.
@@ -55,6 +56,8 @@ MIN_SHARE = 0.01
 SPECIALTY_LQ = 3.0
 SPECIALTY_JOBS = 5000      # a speciality alone makes a district only when it is a real share of the city:
 SPECIALTY_SHARE = 0.005    # at least this many persons employed, or this share of the city's
+MIN_DISTRICT_JOBS = 250    # (fork) floor for any district, broad or by a speciality: this map's addition to the
+                           # original's thresholds (decided with Filippo, 29 November 2026; derogation from SPEC §6)
 MAX_PER_CITY = 5
 TOP_INDUSTRIES = 8
 BADGE_LQ = 6.0
@@ -91,7 +94,9 @@ RULE_TEXT = (
     f"nome dal distretto più forte, oppure da un distretto con quoziente di almeno {it_num(BADGE_LQ)} e almeno il "
     f"{it_pct(BADGE_SHARE)} degli addetti della città quando c'è, e ha il soprannome della sua specialità quando "
     f"questa ha un quoziente di almeno {it_num(SPECIALTY_LQ)}. Le soglie sono quelle della mappa americana da cui "
-    f"deriva questa. ASIA non conta la pubblica amministrazione né gli enti pubblici (università statali, ospedali "
+    f"deriva questa, con un'aggiunta di questa mappa: un distretto deve comunque avere almeno "
+    f"{it_num(MIN_DISTRICT_JOBS)} addetti, in qualunque modo si qualifichi, perché nelle città piccole l'"
+    f"{it_pct(MIN_SHARE)} degli addetti può essere poche decine di persone. ASIA non conta la pubblica amministrazione né gli enti pubblici (università statali, ospedali "
     f"pubblici, scuole, forze armate): per questo non ci sono i distretti del governo e militare, e il Campus conta "
     f"solo università e ricerca private. Le presenze turistiche per abitante accompagnano il distretto turistico ma "
     f"non lo assegnano da sole: nessuna città con molte presenze resta senza distretto turistico per la regola degli "
@@ -356,7 +361,7 @@ def evaluate(m: Metrics, fips: list[str], total: float | None, wet: bool = True,
                    and (x[2] >= SPECIALTY_JOBS or x[2] >= SPECIALTY_SHARE * total)]
         best_sub = pick_speciality(special or subs)
         specialty = bool(special)
-        if not (broad or specialty):
+        if not (broad or specialty) or v["emp"] < MIN_DISTRICT_JOBS:
             continue
         # ranking as in the original: the qualifying speciality with most persons employed above the norm
         strength = max(excess(v["emp"], dlq) if broad else 0, max(x[3] for x in special) if specialty else 0)
@@ -577,6 +582,7 @@ def build() -> None:
         "sources": ["istat_asia", "istat_ateco", "istat_tourism", "situas"],
         "rule": {"min_lq": MIN_LQ, "min_jobs": MIN_JOBS, "min_share": MIN_SHARE, "specialty_lq": SPECIALTY_LQ,
                  "specialty_jobs": SPECIALTY_JOBS, "specialty_share": SPECIALTY_SHARE,
+                 "min_district_jobs": MIN_DISTRICT_JOBS,
                  "max_per_city": MAX_PER_CITY, "harbor_needs_water": True, "badge_lq": BADGE_LQ,
                  "badge_share": BADGE_SHARE, "college_share": None, "text": RULE_TEXT,
                  "county_note": "I distretti dei comuni seguono la stessa regola, senza la prova dell'acqua per il "

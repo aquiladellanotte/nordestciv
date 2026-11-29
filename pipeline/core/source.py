@@ -58,6 +58,31 @@ class Source:
         """Header + the block of lines starting with `prefix` only (see fetch.download_prefix)."""
         return fetch.download_prefix(self.id, url, rel_path, prefix, header_start=header_start, force=force)
 
+    def download_or_manual(
+        self, url: str, rel_path: str, *, delivered: str, delivered_by: str, note: str = "",
+        validate=None, force: bool = False,
+    ) -> Path:
+        """`url` through download() (skipped under --offline); if that fails, or `validate(path)` raises ValueError on
+        what came back, the hand-delivered copy in data/manual/<id>/ (see fetch.adopt_manual), recorded as such with
+        `url` as its declared, unverified address. A cached raw file is reused, whichever way it arrived."""
+        dest = self.raw_dir / rel_path
+        if dest.exists() and rel_path in fetch.read_manifest(self.id) and not force:
+            return dest
+        if not self.offline:
+            try:
+                path = self.download(url, rel_path, force=force)
+                if validate is not None:
+                    try:
+                        validate(path)
+                    except ValueError:
+                        self.discard(rel_path)
+                        raise
+                return path
+            except Exception as exc:  # unreachable, refused (HTTP 403 browser check), or not the expected file
+                print(f"      {url} failed ({exc}); looking for a hand-delivered copy")
+        return fetch.adopt_manual(self.id, rel_path, declared_url=url, delivered=delivered, delivered_by=delivered_by,
+                                  note=note, force=force)
+
     def discard(self, rel_path: str) -> None:
         """Forget a bad cached file (and its manifest entry) so the next fetch retries it."""
         fetch.discard(self.id, rel_path)
