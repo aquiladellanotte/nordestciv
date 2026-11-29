@@ -595,7 +595,8 @@ I riscontri regionali non entrano in pipeline: servono per la verifica a campion
 - Coordinate degli aeroporti: Wikidata (codice ICAO, verificate) oppure OurAirports
   (`https://davidmegginson.github.io/ourairports-data/airports.csv`, licenza non verificata). Si usa Wikidata.
 - Coordinate dei porti: l'elenco UN/LOCODE e Wikidata mettono il porto di Venezia nel centro storico, non a
-  Marghera. Si usa UN/LOCODE e lo si dichiara: la posizione è indicativa.
+  Marghera. In Fase 3 si è usato UN/LOCODE; **dal 29 novembre 2026 si usa Wikidata** (vedi l'aggiornamento della
+  Fase 4). La posizione resta indicativa.
 
 ## F20 — Open Data Hub Alto Adige (versione 1.1)
 
@@ -819,3 +820,46 @@ Cose emerse:
   la meraviglia si usa il dato della pagina di ateneo, che comprende le sedi distaccate.
 - **Classe ufficiale dei SLL.** La classificazione ISTAT dei sistemi locali per specializzazione era già nel file
   Situas della Fase 2: ora la mostra il pannello della città, come riscontro del distretto calcolato.
+
+## Aggiornamento della Fase 4 (29 novembre 2026)
+
+Cinque fonti in più e una tolta; impronte e date sono in `web/data/sources.json`.
+
+| Fonte | Modulo | Cosa è stato scaricato | Rispetto alla ricognizione |
+| --- | --- | --- | --- |
+| F10, redditi | `mef_irpef` | 1 zip (1,0 MB), anno d'imposta 2024 | Stessa impronta della prova. Esattamente gli 842 comuni attuali: nessun raccordo |
+| F11, altimetria | `istat_altimetry` | 1 file xlsx (1,0 MB), geografia 2021 | Stessa impronta. 845 comuni riportati a 842 |
+| F12, frane e alluvioni | `ispra_idrogeo` | 1 CSV (3,7 MB), tutta Italia | Stessa impronta della prova, anche se il file è generato a richiesta. 845 comuni riportati a 842 |
+| F13, Wikidata | `wikidata_ports` | 1 interrogazione (3,3 MB): gli elementi con un codice UN/LOCODE italiano | **Sostituisce `unlocode`**. Ha risposto il servizio ufficiale |
+| Elenco del patrimonio mondiale | `unesco_whc` | L'elenco in XML (2,5 MB) e la pagina delle condizioni d'uso | **Solo riscontro, non ripubblicato**: vedi sotto |
+
+Cose emerse:
+
+- **I tre comuni nati da fusione nel 2024** (codici 024128, 025075, 028108) mancano nei file di altimetria e di
+  IdroGEO, che hanno ancora i sei comuni di prima. Regole scritte, dichiarate nelle lenti: per l'altitudine la media
+  pesata sulla superficie; per frane e alluvioni la somma dei residenti esposti divisa per la somma dei residenti.
+- **Redditi.** Il file ha due conti delle persone: «Numero contribuenti» e la frequenza del reddito complessivo,
+  più bassa del 2,2% circa. Si divide per i contribuenti, come previsto nella scheda F10.
+- **Frane e alluvioni hanno basi diverse.** Le frane usano la mappa 2024 e i residenti del censimento 2021; le
+  alluvioni la mappa 2020 e i residenti del **2011**. Per questo sono due lenti, ognuna con la sua avvertenza. Nelle
+  due regioni nessun comune ha il valore «non disponibile» nelle due colonne usate.
+- **Porti.** In Wikidata il codice UN/LOCODE (proprietà P1937) sta quasi sempre sul comune, non sul porto: è così
+  per Venezia e per Chioggia. La regola: l'elemento che porta il codice contenuto nel codice Eurostat; se sono più
+  d'uno vince un porto, poi un comune, poi il numero più basso. 106 porti italiani su 111 della tabella Eurostat
+  trovano le coordinate; i cinque che mancano non sono vicini alle due regioni. Venezia e Chioggia restano sugli
+  stessi esagoni di prima.
+- **`unlocode` è stata tolta**: licenza dei dati non chiara e file non fissato a una versione.
+- **Elenco UNESCO: non si può ripubblicare.** La pagina «Syndication» di `whc.unesco.org` dice: «Any republication,
+  online or in any other form, of any UNESCO/WHC data requires prior written authorization». Quindi nessun dato
+  dell'elenco entra in `web/data/`. Serve solo a due riscontri interni, che compaiono in `pipeline check`: i nove
+  siti trovati in Wikidata sono gli stessi che l'elenco ufficiale colloca nelle due regioni; l'anno di iscrizione di
+  Wikidata coincide con quello ufficiale per otto siti su nove. L'anno mostrato è quello di Wikidata, solo dove
+  coincide; per le Dolomiti non è indicato.
+- **Come è arrivato l'elenco UNESCO.** In Fase 3 il sito rispondeva 403 alle richieste fatte a mano da questo
+  ambiente. Filippo ha scaricato l'elenco con il browser e lo ha consegnato; poi la richiesta ordinaria della
+  pipeline a `https://whc.unesco.org/en/list/xml/` ha avuto risposta, con un file identico al suo (stessa impronta).
+  Nel manifest c'è quindi un download normale.
+- **File consegnati a mano.** Per le fonti che respingono i client automatici la pipeline ora ha un percorso
+  dichiarato: il file messo in `data/manual/<fonte>/` viene copiato in `data/raw/` e registrato nel manifest con
+  impronta, data di consegna, indirizzo dichiarato e la dicitura che è stato consegnato a mano. Oggi nessuna fonte
+  lo usa.
