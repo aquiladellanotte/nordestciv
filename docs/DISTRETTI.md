@@ -30,11 +30,14 @@ per tutto, quindi la soglia di riserva di SPEC (quoziente 1,5) non è servita.
    **almeno 5.000 addetti oppure lo 0,5% degli addetti della città**, e comunque **mai meno di 1.000** (via
    "specialità": per esempio Verona, dove la manifattura nel complesso pesa come in Italia ma la lavorazione della
    carne pesa 5,6 volte).
-3. Per essere presa in considerazione una specialità deve avere almeno 1.000 addetti e un quoziente sopra 1. Tra le
-   specialità valide si sceglie quella con **più addetti in più della norma italiana** (addetti − addetti ÷
-   quoziente), preferendo quelle che superano la soglia del punto 2. È la regola dell'originale.
-4. I distretti di una città si **ordinano** per addetti in più della norma italiana; se ne tengono al massimo
-   **5**.
+3. Per essere presa in considerazione una specialità deve avere almeno 1.000 addetti e un quoziente sopra 1. La
+   specialità mostrata è quella con il **quoziente più alto** tra quelle che superano la prova del punto 2 (se
+   nessuna la supera, tra tutte quelle valide); a parità di quoziente vince quella con più addetti. Così vuole SPEC
+   §6 ("il settore con il quoziente più alto"); l'originale sceglieva invece quella con più addetti in più della
+   norma italiana, e la regola di SPEC prevale.
+4. I distretti di una città si **ordinano** per addetti in più della norma italiana (addetti − addetti ÷
+   quoziente; per un distretto che passa per una specialità conta la specialità con più addetti in più), come
+   nell'originale; se ne tengono al massimo **5**.
 5. Il **porto** richiede anche che la città abbia un esagono sull'acqua, accanto all'acqua o su un fiume della mappa.
 6. Il **tipo di città** (il soprannome sul banner) viene dal distretto più forte, salvo che un altro distretto della
    città sia estremo (quoziente di almeno **6** e almeno il **3%** degli addetti): allora vince quello. Il soprannome
@@ -66,7 +69,8 @@ Cose da sapere sul catalogo:
 - **Due distretti dell'originale non ci sono**: la Piazza del governo (pubblica amministrazione) e l'Accampamento
   (difesa). ASIA conta solo le imprese: non ha la pubblica amministrazione né le forze armate.
 - **Il Campus conta solo le imprese**: le università statali e gli enti pubblici di ricerca non sono in ASIA. Per
-  questo Padova, sede di un grande ateneo statale, ha un Campus fatto per due terzi di informatica privata (gruppo 62.0: 7.768 addetti su 11.843).
+  questo Padova, sede di un grande ateneo statale, ha un Campus fatto per due terzi di informatica privata (software e consulenza informatica: 7.768 addetti su
+  11.843).
 - **Alberghi solo nel distretto turistico.** Nell'originale gli alberghi (NAICS 721) stavano nel Complesso per lo
   svago; qui stanno nel nuovo distretto turistico, e lo svago conta solo gioco, sport e divertimento. Così nessun
   addetto è contato due volte.
@@ -254,9 +258,14 @@ sono SLL con meno di 4.000 addetti (Malcesine 2.879, Primiero San Martino di Cas
   "Acquedotto e diga" con poche decine o centinaia di addetti (Asiago 63, Pieve di Cadore 86).
 - Il minimo di 1.000 addetti per una specialità esclude le specialità delle città piccole: a Malcesine o Cortina
   nessun gruppo arriva a 1.000, e gli articoli sportivi di Montebelluna (265 addetti) non contano.
-- La specialità si sceglie per addetti in più della norma (regola dell'originale); SPEC dice "il settore con il
-  quoziente più alto". Le due regole danno la stessa specialità in tutte le città delle prove; differiscono in sei
-  città (Padova, Venezia, Treviso, Bassano del Grappa, Schio, Cittadella), dove il gruppo con il quoziente più alto ha
-  meno addetti in più.
 
 Sono decisioni per Filippo.
+
+**Scelta della specialità (deciso il 29 novembre 2026).** La specialità si sceglie per quoziente più alto, come dice
+SPEC §6, e non per addetti in più della norma come nell'originale. Le due regole danno la stessa specialità in tutte
+le città delle prove di plausibilità; cambiano sei città: Treviso diventa "Città degli elettrodomestici" (27.5,
+quoziente 9,2, 1.381 addetti; prima "Città del mobile"), Bassano del Grappa "Città dell'oro" (32.1, quoziente 10,2,
+1.572 addetti; prima "Città dei prodotti in metallo"), Schio "Città delle macchine utensili" (28.4, quoziente 12,0,
+1.536 addetti; prima "Città della meccanica"), Cittadella "Città della carta" (17.2, quoziente 5,8, 1.155 addetti;
+prima "Città delle macchine"). A Padova e Venezia cambia la specialità ma non il soprannome, che viene da un altro
+distretto.

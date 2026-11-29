@@ -16,8 +16,11 @@ The rule (published in the file as `rule`), copied from the original:
   city's ("broad"), or when one of its specialities (`sub`, 3-digit ATECO groups) has an LQ of at least SPECIALTY_LQ
   with at least SPECIALTY_JOBS persons employed or SPECIALTY_SHARE of the city's, and never under MIN_JOBS
   ("specialty").
+* The listed speciality (`sub`) is the one with the highest LQ (SPEC section 6, which here overrides the original's
+  "most persons employed above the norm") among those that pass the specialty test, or, when none does, among those
+  with at least MIN_JOBS persons employed and LQ > 1; ties go to more persons employed, then the lower code.
 * Districts are ranked by strength = persons employed above the national norm (emp - emp / LQ), taking the larger of
-  the district's and its qualifying speciality's; up to MAX_PER_CITY are kept. Harbor needs a footprint hex on or
+  the district's and its qualifying specialities' (as in the original); up to MAX_PER_CITY are kept. Harbor needs a footprint hex on or
   next to water, or on a mapped river.
 * The city type `badge` comes from the strongest district, unless another listed district is extreme (LQ >= BADGE_LQ
   and >= BADGE_SHARE of the city's persons employed), in which case the strongest such district wins. Its label is
@@ -59,23 +62,40 @@ BADGE_SHARE = 0.03
 LQ_CODES_MIN = 50          # (fork) lq_codes lists codes with at least this many persons employed in the city
 ALL_OWN: list[int] = []    # ASIA has no ownership split: kept as an empty list for the contract's `own`
 
+def it_num(x: float, decimals: int | None = None) -> str:
+    """A number written the Italian way: "1.000", "1,25", "29,8" (decimals=None: as few as needed, at most 3)."""
+    if decimals is None:
+        text = f"{x:,.3f}".rstrip("0").rstrip(".")
+    else:
+        text = f"{x:,.{decimals}f}"
+    return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def it_pct(share: float) -> str:
+    """A share as an Italian percentage: 0.01 -> "1%", 0.005 -> "0,5%"."""
+    return it_num(share * 100) + "%"
+
+
 RULE_TEXT = (
     f"Un distretto compare quando gli addetti delle sue attività hanno un quoziente di localizzazione (la quota di "
-    f"addetti della città in quelle attività divisa per la quota italiana) di almeno {MIN_LQ:g} e sono almeno "
-    f"{MIN_JOBS:,} o l'{MIN_SHARE:.0%} degli addetti della città, oppure quando una delle sue specialità (un gruppo "
-    f"ATECO a tre cifre) ha un quoziente di almeno {SPECIALTY_LQ:g} con almeno {SPECIALTY_JOBS:,} addetti o lo "
-    f"{SPECIALTY_SHARE:.1%} degli addetti della città (e mai meno di {MIN_JOBS:,}). I distretti sono ordinati per "
-    f"quanti addetti hanno in più della norma italiana (addetti meno addetti diviso il quoziente); al massimo "
-    f"{MAX_PER_CITY} per città. Un porto richiede anche un esagono della città sull'acqua o accanto all'acqua o a un "
-    f"fiume della mappa. Gli addetti della città sono la somma dei suoi comuni nelle due regioni (Istat, registro "
-    f"ASIA delle unità locali: addetti delle imprese, dove lavorano). Il tipo di città prende il nome dal distretto "
-    f"più forte, oppure da un distretto con quoziente di almeno {BADGE_LQ:g} e almeno il {BADGE_SHARE:.0%} degli "
-    f"addetti della città quando c'è, e ha il soprannome della sua specialità quando questa ha un quoziente di almeno "
-    f"{SPECIALTY_LQ:g}. Le soglie sono quelle della mappa americana da cui deriva questa. ASIA non conta la pubblica "
-    f"amministrazione né gli enti pubblici (università statali, ospedali pubblici, scuole, forze armate): per questo "
-    f"non ci sono i distretti del governo e militare, e il Campus conta solo università e ricerca private. Le "
-    f"presenze turistiche per abitante accompagnano il distretto turistico ma non lo assegnano da sole: nessuna città "
-    f"con molte presenze resta senza distretto turistico per la regola degli addetti."
+    f"addetti della città in quelle attività divisa per la quota italiana) di almeno {it_num(MIN_LQ)} e sono almeno "
+    f"{it_num(MIN_JOBS)} o l'{it_pct(MIN_SHARE)} degli addetti della città, oppure quando una delle sue specialità (un "
+    f"gruppo ATECO a tre cifre) ha un quoziente di almeno {it_num(SPECIALTY_LQ)} con almeno {it_num(SPECIALTY_JOBS)} "
+    f"addetti o lo {it_pct(SPECIALTY_SHARE)} degli addetti della città (e mai meno di {it_num(MIN_JOBS)}). La "
+    f"specialità mostrata è quella con il quoziente più alto tra le specialità che superano questa prova, o, se "
+    f"nessuna la supera, tra quelle con almeno {it_num(MIN_JOBS)} addetti e quoziente sopra 1. I distretti sono "
+    f"ordinati per quanti addetti hanno in più della norma italiana (addetti meno addetti diviso il quoziente); al "
+    f"massimo {MAX_PER_CITY} per città. Un porto richiede anche un esagono della città sull'acqua o accanto "
+    f"all'acqua o a un fiume della mappa. Gli addetti della città sono la somma dei suoi comuni nelle due regioni "
+    f"(Istat, registro ASIA delle unità locali: addetti delle imprese, dove lavorano). Il tipo di città prende il "
+    f"nome dal distretto più forte, oppure da un distretto con quoziente di almeno {it_num(BADGE_LQ)} e almeno il "
+    f"{it_pct(BADGE_SHARE)} degli addetti della città quando c'è, e ha il soprannome della sua specialità quando "
+    f"questa ha un quoziente di almeno {it_num(SPECIALTY_LQ)}. Le soglie sono quelle della mappa americana da cui "
+    f"deriva questa. ASIA non conta la pubblica amministrazione né gli enti pubblici (università statali, ospedali "
+    f"pubblici, scuole, forze armate): per questo non ci sono i distretti del governo e militare, e il Campus conta "
+    f"solo università e ricerca private. Le presenze turistiche per abitante accompagnano il distretto turistico ma "
+    f"non lo assegnano da sole: nessuna città con molte presenze resta senza distretto turistico per la regola degli "
+    f"addetti."
 )
 
 
@@ -377,10 +397,10 @@ def badge_for(best: dict | None, titles: dict[str, str] | None = None) -> dict |
     label = labels.get(sub, d["badge"]["label"]) if use_sub else d["badge"]["label"]
     if use_sub:
         ge = "≥" if best.get("sub_lower_bound") else ""
-        text = f"{titles.get(sub, 'ATECO ' + sub)}: {ge}{best['sub_lq']:.1f}× la quota italiana di addetti"
+        text = f"{titles.get(sub, 'ATECO ' + sub)}: {ge}{it_num(best['sub_lq'], 1)}× la quota italiana di addetti"
     else:
         ge = "≥" if best.get("lower_bound") else ""
-        text = f"{d['name']}: {ge}{best['lq']:.1f}× la quota italiana di addetti"
+        text = f"{d['name']}: {ge}{it_num(best['lq'], 1)}× la quota italiana di addetti"
     return {"id": d["badge"]["id"], "label": label, "district": d["id"], "text": text, "basis": "asia",
             "sub": sub if use_sub else None, "nickname_missing": bool(use_sub and sub not in labels)}
 

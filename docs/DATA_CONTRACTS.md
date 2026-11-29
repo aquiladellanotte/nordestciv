@@ -26,7 +26,8 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
 | Pipeline conventions, world.json | Adapted (Phase 1) |
 | cities.json, states.json, nation.json, citizens.json, `_comuni` | Adapted (Phase 2): built from the Istat sources; shape unchanged, additions marked **(fork)** |
 | lenses.json | Shape unchanged; land lenses only until Phase 4 |
-| counties.json, resources.json, optional map-layer files | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
+| districts.json (optional map-layer file) | Adapted (Phase 3): built from ISTAT ASIA 2024, ATECO 2007 and ISTAT tourism 2025; shape unchanged, additions marked **(fork)**; `government_plaza` and `encampment` dropped, `tourist_district` added |
+| counties.json, resources.json, the other optional map-layer files | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
 
@@ -281,22 +282,22 @@ Also, per state:
 ```jsonc
 "land": {"forest": 0.312, "crop": 0.204, "pasture": 0.051, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
          "developed": 0.044},   // or null (no hexes)
-"energy": null                  // not built yet (resources.json, Phase 3); the shape below is the original's
-"energy": {"unit": "MW", "total": 30530,
-           "by_type": {"nuclear": 3937, "hydro": 0, "coal_plant": 0, "gas_plant": 5100, "geothermal": 0,
-                       "pumped_storage": 0, "wind": 0, "solar": 7250, "battery": 4200},
-           "sites": {"nuclear": 1, "hydro": 0, "...": 0},
-           "note": "Only the mapped sites in resources.json ... not the state's total capacity."}
+"energy": {"unit": "MW", "total": 1995,
+           "by_type": {"hydro": 0, "coal_plant": 976, "gas_plant": 1002, "waste": 0, "biomass": 17,
+                       "pumped_storage": 0, "solar": 0},
+           "sites": {"hydro": 0, "coal_plant": 1, "gas_plant": 2, "...": 0},
+           "note": "Conta solo le centrali sulla mappa: ... non è la potenza installata della provincia."}
 ```
 
 * **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
   (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
   without such cells.
-* **`energy`**: MW summed from resources.json items whose `cell` is in the state, for every resource type with unit
-  `MW` (all such types appear; `0` means no mapped site, a real zero for the map, not for the state). **It only counts
-  the mapped sites above each type's threshold** (see the types' `description`), so it is **not** the state's total
-  generating capacity; `note` says so in plain words for the UI. `sites` = number of mapped sites per type.
-  `energy` is `null` if resources.json was not built (today).
+* **`energy`** (Phase 3): MW summed from the resources.json items whose `state` is the province (the province of the
+  item's cell), for every resource type with unit `MW` present in resources.json (all such types appear; `0` means no
+  mapped site, a real zero for the map, not for the province). **It only counts the mapped plants: 10 MW or more with
+  a capacity written in OpenStreetMap**, and most plants have none there, so it is **not** the province's installed
+  capacity; `note` (Italian, for the UI) says so in plain words. `sites` = number of mapped plants per type.
+  `energy` is `null` if resources.json was not built.
 
 ## nation.json
 
@@ -401,35 +402,70 @@ the other county lenses, and the county formulas are shared with counties.json):
 
 ## resources.json
 
+Built by `pipeline/build/resources.py` (Phase 3) from `osm_infrastructure` (OpenStreetMap `power=plant`), with
+`jrc_ppdb` as a cross-check only. In this fork the resources are **power plants only** (SPEC section 6): every plant of
+**at least 10 MW** whose capacity is written as a number in OpenStreetMap (`plant:output:electricity`), inside the two
+regions. Plants without a numeric capacity (most of them) are absent: every type's `description` says "impianti con
+potenza indicata in OpenStreetMap". The original's per-type thresholds and its per-hex sums of wind and solar plants are
+not used. Texts are in Italian.
+
 ```jsonc
 {
-  "types": [{"id": "nuclear", "name": "Nuclear plant", "category": "energy|mineral|agri",
-             "emoji": "☢️", "icon": "r-nuclear", "color": "#e8d44d",
-             "unit": "MW", "description": "...", "source": "eia_860m"}],
-  "items": [{"type": "nuclear", "name": "Palo Verde", "x": 1234.5, "y": 2345.6, "cell": 4321,
-             "value": 3937, "detail": "3 units, Arizona Public Service"}]
+  "version": 1, "vintage": "OpenStreetMap, dati al 2026-11-29",        // (fork)
+  "sources": ["osm_infrastructure", "jrc_ppdb"],                       // (fork)
+  "license": "… © OpenStreetMap contributors … ODbL 1.0 …",            // (fork) rule 15: derived from OSM, stays ODbL
+  "types": [{"id": "hydro", "name": "Centrale idroelettrica", "category": "energy",
+             "emoji": "💧", "icon": "r-hydro", "color": "#3fa7d6",
+             "unit": "MW", "description": "… Impianti con potenza indicata in OpenStreetMap …", "source": "osm_infrastructure"}],
+  "items": [{"type": "hydro", "name": "Centrale Santa Massenza", "x": 62.4, "y": 131.8, "cell": 5534,
+             "value": 350.0, "detail": "fonte acqua; a bacino; gestore …; OpenStreetMap relation/6655144",
+             "state": "TN", "cbsa": "0420", "osm": "relation/6655144"}],                 // osm: (fork)
+  "summary": {…},
+  "coverage": {"plants": 534, "with_capacity": 76, "without_capacity": 458, "below_threshold": 31,   // (fork)
+               "without_type": 2, "without_land_hex": 0, "mapped": 43, "note": "…"},
+  "crosscheck": {"source": "jrc_ppdb", "max_km": 3.0, "min_mw": 10.0, "note": "…",                  // (fork)
+                 "by_type": {"hydro": {"osm": 33, "jrc": 57, "matched": 23}, "…": {}}}
 }
 ```
 
-Each item also has `"state": "AZ"` (the state the source files the site under, e.g. EIA's plant state; for oil/gas
-play hexes, or when that state is not on the map, the state owning its `cell`; a border site such as Vogtle, GA, can sit
-in a hex another state owns) and `"cbsa": "38060"` (the id of the
-cities.json city whose member counties contain the county at the cell's centre, `world.county[cell]`, or `null`).
+* **Types** (rank order; only types with items appear): `nuclear`, `hydro`, `coal_plant`, `gas_plant`, **(fork)**
+  `oil_plant` (icon `r-oil`), **(fork)** `waste` (termovalorizzatori), **(fork)** `biomass` (biomass, biogas, wood,
+  biofuel, biomethane), `geothermal`, `pumped_storage`, `wind`, `solar`, `battery`. All are category `energy`, unit
+  `MW`. `waste` and `biomass` have no icon in `web/js/icons.js` yet (`r-waste`, `r-biomass`): the map draws them as a
+  plain disc of the type's colour until it gets one.
+* **Type rule**: the first value of `plant:source` that maps to a type (OpenStreetMap lists the main source first;
+  `detail` lists all of them); `hydro` with `plant:method=water-pumped-storage` is `pumped_storage`; a plant without
+  `plant:source` takes the type its `plant:method` implies (photovoltaic → solar, run-of-the-river or water-storage →
+  hydro, anaerobic digestion → biomass…), else it is left out (`coverage.without_type`).
+* **Capacity** (`value`, MW, one decimal): `plant:output:electricity` read as `<number> <GW|MW|kW|W>` (an optional `p`
+  for peak); a comma is a decimal separator; several values separated by `;` are summed if all parse; `yes`, a number
+  without unit or a misspelt unit is "not stated". It is what the mappers wrote, not a measured figure.
+* **Inside the regions**: the hex of the plant's point (node, or the centre of the way or relation) lies inside the
+  regions' outlines (`_world.admin >= 0`, land or water); the item's `cell` is that hex if it is land of the regions,
+  else the nearest land hex of the regions next to it. `state` = the province owning `cell`; `cbsa` = the cities.json
+  city whose municipalities include `world.county[cell]`, or `null`. x/y are the true position (moved to the cell's
+  centre only if they fell outside it).
+* **`coverage`** counts the OpenStreetMap plants inside the regions: with and without a numeric capacity, below the
+  threshold, without a known source, mapped.
+* **`crosscheck`**: per type, the plants of at least 10 MW inside the regions in OpenStreetMap (`osm`, the items) and
+  in the JRC Open Power Plants Database 2019 (`jrc`: units not decommissioned, summed per plant, type of the largest
+  capacity) and how many pair up one-to-one, nearest first, with the same type within `max_km` (`matched`). JRC figures
+  are never shown on the map; `resources.py` `check()` reports these counts as NOTE lines.
 
-Items are the meaningful sites only (thresholds are documented in each type's `description`). The frontend draws at most
-one icon per cell at low zoom (the highest-ranked type wins) and may show more when zoomed in.
+The frontend draws at most one icon per cell at low zoom (the highest-ranked type wins) and may show more when zoomed in.
 
 ```jsonc
 "summary": {
-  "note": "Totals of the mapped sites only (each type's threshold applies) ...",
-  "national": {"nuclear": {"count": 54, "value": 96952, "unit": "MW"}, "oil": {"count": 120, "value": null, "unit": "km² play area"}},
-  "states":   {"AZ": {"nuclear": {"count": 1, "value": 3937, "unit": "MW"}, "...": {}}}   // only types present
+  "note": "Totali delle sole centrali sulla mappa … Non sono la potenza installata …",
+  "national": {"hydro": {"count": 33, "value": 2557, "unit": "MW"}, "...": {}},   // the two regions
+  "states":   {"TN": {"hydro": {"count": 12, "value": 987, "unit": "MW"}, "...": {}}}   // only types present
 }
 ```
 
-`summary.national` has every type in `types`; `summary.states` has, per state abbr with at least one item, the types
-present there. `value` is the sum of the items' `value` (nulls skipped), or `null` for a type whose values are not
-additive: oil and gas items each carry their whole play's area, so summing them is meaningless.
+`summary.national` (the two regions together) has every type in `types`; `summary.states` has, per province abbr with
+at least one item, the types present there. `value` is the rounded sum of the items' `value`. `pipeline/check.py`
+validates the core shape and the summary; `resources.py` `check()` adds the threshold, land, province, ODbL, per-type,
+coverage and cross-check lines.
 
 ## counties.json
 
@@ -576,7 +612,7 @@ Nights spent come from `istat_tourism` (2025). About 300 kB: load on demand.
                    "via": "broad", "strength": 29747, "suppressed": 0, "lower_bound": false}],
                    // tourist_district entries also carry "nights_per_resident" and "nights_lower_bound" (fork)
     "badge": {"id": "industrial", "label": "Città della concia", "district": "industrial_zone", "basis": "asia",
-              "text": "Preparazione e concia del cuoio; …: 29.8× la quota italiana di addetti",
+              "text": "Preparazione e concia del cuoio; …: 29,8× la quota italiana di addetti",  // Italian numbers
               "sub": "151",                  // (fork) the speciality that names it, null for a generic label
               "nickname_missing": false}     // (fork) true if the speciality qualifies but has no nickname yet
            | null,                           // no district: "diversified"
@@ -609,8 +645,10 @@ ASIA does not cover public administration or the armed forces.
 * **Rule** (also in `rule.text`): as in the original. A district appears when its summed LQ ≥ 1.25 and it has
   ≥ 1,000 persons employed or ≥ 1% of the city's (`via: "broad"`), or when one of its specialities has LQ ≥ 3 with
   ≥ 5,000 persons employed or ≥ 0.5% of the city's, never under 1,000 (`via: "specialty"`). The listed speciality
-  (`sub`) is the one with most persons employed above the national norm among those with ≥ 1,000 and LQ > 1,
-  preferring those that pass the specialty test. Ranked by `strength`; up to 5. Harbor needs a footprint hex that is
+  (`sub`) is the one with the **highest LQ** (SPEC section 6; the original took the most persons employed above the
+  norm) among those that pass the specialty test, or, when none does, among those with ≥ 1,000 and LQ > 1; ties go
+  to more persons employed, then the lower code. Ranked by `strength` (as in the original: for a district that
+  passes by a speciality, the qualifying speciality with most persons employed above the norm); up to 5. Harbor needs a footprint hex that is
   water or next to water, or that a world.json river crosses.
 * **Badge** = the strongest district's `badge`, unless a listed district has LQ ≥ 6 and ≥ 3% of the city's persons
   employed. The label is the speciality's nickname (`labels[sub]`) when that speciality has LQ ≥ 3, else the
@@ -627,46 +665,69 @@ ASIA does not cover public administration or the armed forces.
 
 ### infrastructure.json (eager)
 
-Tile improvements: roads and rail rasterised onto hex links (no polylines), plus ports and airports as sites. Built by
-`pipeline/build/infrastructure.py` from `natural_earth_roads` (NE 1:10m roads + railroads, pinned v5.1.2), `usace_ports`
-and `faa_airports` (both in `pipeline/sources/transport_hubs.py`). About 200 kB.
+Tile improvements: motorways and main railway lines rasterised onto hex links (no polylines), plus ports and airports
+as sites. Built by `pipeline/build/infrastructure.py` (Phase 3) from `osm_infrastructure` (OpenStreetMap through
+Overpass), `eurostat_transport` (Eurostat `avia_paoa` and `mar_go_aa`), `wikidata_airports` (coordinates by ICAO code)
+and `unlocode` (port coordinates); the last three are in `pipeline/sources/transport_hubs.py`. About 20 kB. Texts
+(`rules`, names of classes and hubs, notes) are in Italian.
 
 ```jsonc
 {
   "version": 1,
-  "vintage": {"roads": "Natural Earth v5.1.2 (1:10m)", "rail": "…", "ports": "USACE principal ports, CY2023 tonnage",
-              "airports": "FAA CY2025 enplanements, CY2025 all-cargo"},
-  "sources": ["natural_earth_roads", "usace_ports", "faa_airports"],
+  "vintage": {"roads": "OpenStreetMap, dati al 2026-11-29", "rail": "…", "ports": "Eurostat mar_go_aa, 2025",
+              "airports": "Eurostat avia_paoa, 2025"},
+  "sources": ["osm_infrastructure", "eurostat_transport", "wikidata_airports", "unlocode"],
+  "license": "… © OpenStreetMap contributors … ODbL 1.0 …",   // (fork) rule 15: derived from OSM, stays ODbL
   "rules": {"roads": "…", "rail": "…", "ports": "…", "airports": "…"},   // selection rules, quotable in the UI
-  "road_classes": [{"id": "interstate", "name": "Interstate"}, {"id": "major", "name": "Major highway"}],
-  "rail_tiers": [{"id": "main", "name": "Main line"}, {"id": "secondary", "name": "Secondary line"}],
-  "hubs": {"L": "Large hub", "M": "Medium hub", "S": "Small hub", "N": "Nonhub primary"},
-  "roads": [[3721, 3722, 0, "I-95"]],   // [cell a, cell b, class index, route name or null]; a < b, neighbours, unique pair
-  "rail": [[3721, 3845, 0]],            // [a, b, tier index]; a < b, neighbours, unique pair
-  "ports": [{"id": "2031", "name": "Houston Port Authority", "type": "coastal|great_lakes|inland", "rank": 1,
-             "tons": 309531236, "domestic": …, "foreign": …, "imports": …, "exports": …, "year": 2023,   // short tons
-             "x": …, "y": …, "cell": 9123, "county": "48201", "cbsa": "26420", "state": "TX"}],     // sorted by rank
-  "airports": [{"id": "ATL", "name": "Hartsfield/Jackson Atlanta International", "city": "Atlanta", "hub": "L|M|S|N|null",
-                "enplanements": 51459786, "enplanements_prev": 52511402, "cargo_lbs": 2864017498 | null, "year": 2025,
-                "x": …, "y": …, "cell": …, "county": …, "cbsa": …, "state": "GA"}]   // sorted by enplanements, desc
+  "road_classes": [{"id": "motorway", "name": "Autostrada"}],
+  "rail_tiers": [{"id": "main", "name": "Linea principale"}],
+  "hubs": {"L": "Grande scalo (…)", "M": "Scalo medio (…)", "S": "Piccolo scalo (…)", "N": "Scalo minore (…)"},
+  "roads": [[3721, 3722, 0, "A4"]],   // [cell a, cell b, class index, route name or null]; a < b, neighbours, unique pair
+  "rail": [[3721, 3816, 0]],          // [a, b, tier index]; a < b, neighbours, unique pair
+  "ports": [{"id": "ITVCE", "name": "Venezia", "type": "coastal", "rank": 5,
+             "tons": 28488000, "unit": "t", "domestic": null, "foreign": null, "imports": null, "exports": null,
+             "year": 2025, "eurostat": "IT_0ITVCE",                                   // unit, eurostat: (fork)
+             "x": …, "y": …, "cell": 8425, "county": "027042", "cbsa": "0525", "state": "VE"}],   // sorted by rank
+  "airports": [{"id": "LIPZ", "name": "Aeroporto di Venezia-Marco Polo", "city": "Venezia", "hub": "L|M|S|N|null",
+                "enplanements": 5921681, "enplanements_prev": 5797876, "cargo_lbs": null, "year": 2025,
+                "passengers": 11836223, "passengers_prev": 11579304, "last_year": 2025, "note": null,   // (fork)
+                "eurostat": "IT_LIPZ", "wikidata": "Q849347",                                          // (fork)
+                "x": …, "y": …, "cell": …, "county": …, "cbsa": …, "state": "VE"}]   // sorted by passengers, desc
 }
 ```
 
-* **Links** join **neighbouring** cells, at least one end on US land (`owner >= 0`) and neither end foreign land
-  (`owner == -2`). Each line is sampled every 4 km, gaps are filled by a hex line walk, and a cell the line only clips
-  at a corner is dropped (so a road along a row boundary does not zigzag). A pair appears once, with its best class
-  (an Interstate link is never also a major link). Rail samples inside Canada or Mexico are dropped.
-* **Road classes**: 0 = every NE road with `level == "Interstate"`; 1 = other roads at NE scale rank ≤ 6 plus
-  expressways typed "Major Highway"/"Beltway". Route names: `I-95`, `US 101`, or the NE name for state roads; where
-  several routes share a link the lowest number wins. **Rail tiers**: 0 = NE scale rank ≤ 5, 1 = 6–7.
-  Natural Earth road and rail work is map art, not statistics (older alignment, about half the real rail network).
-* **Ports**: USACE principal ports in the lower 48 (port-area centroid; long river ports are approximate). **Airports**:
-  every primary airport (`hub` L/M/S/N) plus every airport in FAA's all-cargo table (`hub` null if not primary),
-  placed by FAA id with the NASR airport master. `enplanements` null when the airport is only in the cargo table;
-  `cargo_lbs` (all-cargo landed weight) null when it is not in the cargo table (not zero cargo).
-* A site's `cell` is the US land cell at its point, else the nearest within 2 hexes; `x`/`y` stay the true position (a
-  port's may be on water). `county`/`cbsa` come from that cell's centre county (OMB delineation, cities.json ids only).
-  Tons and pounds are as published (short tons, landed lbs).
+* **Links** join **neighbouring** cells, at least one end on land of the regions (`owner >= 0`) and neither end on
+  land outside them (`owner == -2`: Austria, Switzerland, the other Italian regions; the Overpass window covers
+  10–14° E, 44–48° N). Each OpenStreetMap way is clipped to the map and sampled every 0.24 km (the original's 4 km on
+  25 km hexes, scaled to `HEX_KM`); a sample on foreign land breaks the line; gaps between samples are filled by a hex
+  line walk, and a cell the line only clips at a corner is dropped (so a road along a row boundary does not zigzag).
+  Ways are rasterised one by one: chaining the ways of a motorway end to end joins the two carriageways into loops,
+  and the corner rule then cuts their tips. A pair appears once.
+* **Roads**: one class, every way tagged `highway=motorway` (carriageways; slip roads, `motorway_link`, are left out).
+  The route name is the national `ref` (`A4;E70` → `A4`, `A 22` → `A22`; an E-route only when nothing else is given;
+  `SPV` for the Pedemontana Veneta); where several routes share a link the lowest number wins; `null` where no way on
+  the link has a `ref`.
+* **Rail**: one tier, every way tagged `railway=rail` + `usage=main`. OpenStreetMap's `highspeed=yes` would give a
+  second tier, but inside the regions it covers 13 links (about 34 km), so it is not used.
+* **Ports**: every port of `mar_go_aa` (main ports, gross weight of goods handled) whose UN/LOCODE position falls in a
+  hex inside the regions (`_world.admin >= 0`). Eurostat's code is `IT_` + one character + the UN/LOCODE (`IT_0ITVCE` →
+  `ITVCE`); codes named "Italy – …" in Eurostat's REP_MAR code list are national aggregates, not ports. `tons` are
+  **tonnes** (`unit: "t"`; Eurostat publishes thousands of tonnes; the original had short tons), latest year in the
+  dataset; `rank` = position among the Italian ports of the table that year; `type` is `coastal` (all are sea ports);
+  `domestic`/`foreign`/`imports`/`exports` are `null` (not fetched). The UN/LOCODE position is given to the arc-minute
+  and is indicative: Venezia falls in the historic centre, not at Porto Marghera. A port without coordinates in
+  UN/LOCODE is left out (the build lists them; none is in the regions' area).
+* **Airports**: every airport of `avia_paoa` whose Wikidata position (by ICAO code, P239) falls in a hex inside the
+  regions. `passengers` (fork) = passengers carried (arrivals + departures, `PAS_CRD`) in the latest year of the
+  dataset, `enplanements` = passengers departing (`PAS_CRD_DEP`), `_prev` = the year before; `cargo_lbs` is always
+  `null` (not fetched). An airport whose series stops before that year stays with these `null`, its `last_year` and a
+  `note`, if it has data in the last 15 years (Bolzano: series ends in 2012); an older series is left out (Verona
+  Boscomantico, 1993–2001). `hub` follows FAA's rule on each airport's share of the departing passengers of all the
+  Italian airports reporting to Eurostat: `L` ≥ 1%, `M` ≥ 0.25%, `S` ≥ 0.05%, `N` below; `null` without passengers.
+  `city` = the municipality of the site's cell. `name` = the item's Italian label in Wikidata.
+* A site's `cell` is the land cell of the regions at its point, else the nearest within 2 hexes; `x`/`y` stay the true
+  position (a port's may be on water). `county` = 6-digit municipality code of that cell, `cbsa` = the cities.json city
+  whose municipalities include it, `state` = province abbr.
 
 ### trade.json (eager)
 

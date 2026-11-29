@@ -140,13 +140,37 @@ class RuleTest(unittest.TestCase):
         self.assertIn("55", tour["naics"])
 
 
+class SpecialityTest(unittest.TestCase):
+    def test_highest_lq_wins_then_persons_employed_then_code(self):
+        subs = [("152", 22.1, 4047, 3864, False), ("323", 30.0, 1000, 967, False), ("325", 17.0, 2969, 2794, False)]
+        self.assertEqual(D.pick_speciality(subs)[0], "323")
+        tie = [("152", 5.0, 1000, 800, False), ("151", 5.0, 2000, 1600, False), ("150", 5.0, 2000, 1600, False)]
+        self.assertEqual(D.pick_speciality(tie)[0], "150")
+        self.assertIsNone(D.pick_speciality([]))
+
+    def test_highest_lq_names_the_sub_but_ranking_keeps_the_original_strength(self):
+        # City of 100,000: footwear 7,000 (LQ 17.5, 6,600 above the norm) and tanning 4,000 (LQ 20, 3,800 above it)
+        a = asia()
+        a["comuni"]["006"] = rec(100_000, {"C": 20_000}, {"15": 11_000}, {"151": 4_000, "152": 7_000})
+        ds = D.evaluate(D.Metrics(a), ["006"], 100_000, wet=False, catalog=catalog())
+        iz = next(d for d in ds if d["id"] == "industrial_zone")
+        self.assertEqual((iz["via"], iz["sub"], iz["sub_lq"], iz["sub_emp"]), ("specialty", "151", 20.0, 4000))
+        self.assertEqual(iz["strength"], 6600)
+
+    def test_italian_numbers(self):
+        self.assertEqual((D.it_num(18845824), D.it_num(1.25), D.it_num(29.78, 1), D.it_pct(0.005), D.it_pct(0.01)),
+                         ("18.845.824", "1,25", "29,8", "0,5%", "1%"))
+        self.assertIn("almeno 1,25 e sono almeno 1.000 o l'1%", D.RULE_TEXT)
+        self.assertNotRegex(D.RULE_TEXT, r"\d,\d{3}\b|\d\.\d{1,2}\b")
+
+
 class BadgeTest(unittest.TestCase):
     def test_label_from_speciality_or_generic(self):
         best = {"id": "industrial_zone", "lq": 2.7, "sub": "151", "sub_lq": 29.8, "lower_bound": False}
         b = D.badge_for(best, {"151": "Preparazione e concia del cuoio"})
         self.assertEqual((b["label"], b["district"], b["basis"], b["sub"]), ("Città della concia", "industrial_zone",
                                                                              "asia", "151"))
-        self.assertEqual(b["text"], "Preparazione e concia del cuoio: 29.8× la quota italiana di addetti")
+        self.assertEqual(b["text"], "Preparazione e concia del cuoio: 29,8× la quota italiana di addetti")
         self.assertFalse(b["nickname_missing"])
         self.assertEqual(D.badge_for(dict(best, sub_lq=2.9))["label"], "Città delle fabbriche")
         self.assertEqual(D.badge_for(dict(best, sub=None, sub_lq=None))["label"], "Città delle fabbriche")
