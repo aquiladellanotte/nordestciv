@@ -15,7 +15,8 @@ sorgente originale, fermati e chiedi a Filippo.
 | `docs/FONTI.md` | Per ogni fonte: indirizzo esatto, formato, anno, licenza, esito del download di prova |
 | `docs/DATA_CONTRACTS.md` | La forma di ogni file in `web/data/`: è la legge, insieme a `pipeline/check.py` |
 | `docs/RESE.md`, `docs/DISTRETTI.md`, `docs/LENTI.md` | Le regole di rese, distretti e lenti, in parole semplici |
-| `README.md` | README dell'originale (architettura, comandi) |
+| `README.md` | Presentazione del progetto, avvio rapido, architettura |
+| `docs/VERIFICA.md`, `lancio/` | La verifica a campione e i materiali di lancio (Fase 6) |
 
 ## Come si lavora
 
