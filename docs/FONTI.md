@@ -806,10 +806,11 @@ Cose emerse:
   manifest dice quale file è stato usato); e **la licenza dei dati non è chiara**: il progetto dichiara il pubblico
   dominio solo per il proprio lavoro e rimanda a UNECE per i dati. Se ne usano solo le coordinate di due porti. Da
   decidere con Filippo (`STATO.md`).
-- **UNESCO, anno di iscrizione.** In Wikidata l'anno delle Dolomiti è 1998, che non può essere giusto per un sito
-  entrato nell'elenco dopo il 2000. L'elenco ufficiale (`whc.unesco.org`) risponde 403 con una pagina di verifica del
-  browser a ogni indirizzo provato (`/en/list/`, `/en/list/xml/`, `/en/list/xls/`, `/en/syndication`): non è stato
-  aggirato. L'anno resta `null` per tutti e nove i siti e la regola lo dice.
+- **UNESCO, anno di iscrizione.** In Wikidata l'anno delle Dolomiti (sito n. 1237) è 1998: stona con i numeri
+  vicini, che la stessa Wikidata data tra il 2000 (n. 797) e il 2011 (n. 1363), e non è stato possibile verificarlo.
+  L'elenco ufficiale (`whc.unesco.org`) risponde 403 con una pagina di verifica del browser a ogni indirizzo provato
+  (`/en/list/`, `/en/list/xml/`, `/en/list/xls/`, `/en/syndication`): non è stato aggirato. Un anno di cui non ci si
+  fida non si mostra: resta `null` per tutti e nove i siti e la regola lo dice.
 - **Centrali.** Dentro le due regioni OpenStreetMap ha 534 centrali; 76 hanno la potenza scritta come numero, 43
   sono da 10 MW in su e finiscono sulla mappa. Il riscontro con JRC (dati 2019, stessa soglia): 76 impianti contro
   43, di cui 29 coincidono entro 3 km. La differenza sono quasi tutte centrali idroelettriche senza potenza in
