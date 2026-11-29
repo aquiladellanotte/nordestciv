@@ -25,10 +25,10 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
 |---|---|
 | Pipeline conventions, world.json | Adapted (Phase 1) |
 | cities.json, states.json, nation.json, citizens.json, `_comuni` | Adapted (Phase 2): built from the Istat sources; shape unchanged, additions marked **(fork)** |
-| lenses.json | Shape unchanged; land lenses only until Phase 4 |
+| lenses.json, counties.json | Adapted (Phase 4): ten municipal lenses (Istat, MEF, ISPRA) plus the three land-cover lenses; one counties.json row per municipality with an `aggregates` block for cities and provinces. Shape unchanged, additions marked **(fork)**; every lens now requires `year` and `note` |
 | districts.json (optional map-layer file) | Adapted (Phase 3): built from ISTAT ASIA 2024, ATECO 2007 and ISTAT tourism 2025; shape unchanged, additions marked **(fork)**; `government_plaza` and `encampment` dropped, `tourist_district` added |
 | wonders.json, infrastructure.json, resources.json (optional map-layer files) | Adapted (Phase 3): built from Wikidata, EUAP, MUR-USTAT, OpenStreetMap, Eurostat and UNESCO's official list; shape unchanged, additions marked **(fork)**. The `energy` block of states.json is back, from resources.json |
-| counties.json, trade.json | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
+| trade.json | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
 
@@ -344,19 +344,27 @@ Produced by `pipeline/build/lenses.py`.
 
 ```jsonc
 {
-  "vintage": "ACS 2024 5-year",
-  "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"}, {"id": "knowledge", "name": "Knowledge"},
-             {"id": "life", "name": "Daily life"}, {"id": "land", "name": "Land"}],
+  "vintage": "Comuni ai confini del 1° gennaio 2026; dati 2019–2025 (anno indicato in ogni lente)",
+  "groups": [{"id": "people", "name": "Persone"}, {"id": "prosperity", "name": "Economia"},
+             {"id": "hazards", "name": "Rischi naturali"}, {"id": "land", "name": "Territorio"}],
   "lenses": [{
-    "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
-    "unit": "people / km²", "format": "int|usd|pct|float|minutes|years",   // pct values are 0..1 fractions
-    "scale": "log|linear", "domain": [1, 2000],   // 2nd-98th percentile of the hex values, computed at build time "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
-    "source": "acs_5yr", "description": "...",
-    "values": [number|null],       // per cell; null on non-US cells
-    "note": "..."                  // optional: a short caveat the legend always shows (e.g. what a count does not measure)
+    "id": "density", "group": "people", "name": "Densità abitativa", "icon": "l-people", "emoji": "👥",
+    "unit": "abitanti per km²", "format": "int|usd|pct|float|minutes|years",   // pct values are 0..1 fractions
+    "scale": "log|linear", "domain": [7.5, 1300],   // 2nd-98th percentile of the hex values, computed at build time
+    "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
+    "source": "istat_population", "description": "...",
+    "sources": ["istat_population", "situas"],   // (fork) every source whose numbers enter the lens; includes `source`
+    "year": "2025",                // (fork) required: the year(s) of the data, as shown ("2019–2025" for a change)
+    "signed": true,                // (fork) optional, pct lenses only: values may be negative (-1..1), e.g. growth
+    "values": [number|null],       // per cell; null on cells that are not land of the regions
+    "note": "..."                  // (fork: required) the caveat the legend always shows: what the number does not say
   }]
 }
 ```
+
+**(fork)** `format: "usd"` is a money amount: the front end prints it in euro (`web/js/format.js` `money`). `check`
+requires a non-empty `year` and `note` on every lens (SPEC section 6: every lens has a year, a source and a caveat), and
+that `sources`, when present, lists `source`.
 
 **Categorical lenses** (`"format": "category"`): each value is an integer index into `categories` (or null);
 `"categories": [{"id": "catholic", "name": "Catholic", "color": "#…", "description"?: "…"}]` (≥ 2), `ramp` = the
@@ -364,42 +372,40 @@ categories' colours in the same order, `"scale": "linear"`, `"domain": [0, n - 1
 colours). The legend shows swatches (click one to show only it) and tooltips show the category name. `check` enforces all
 of this.
 
-**County lenses from the Religion Census, CDC PLACES, FEMA and ACS veterans** (ids are a contract with the frontend, which may link to them):
+**(fork) The lenses of this fork** (SPEC section 6; `pipeline/build/lenses.py`; texts in Italian, the rule stated in
+`description` and in `docs/LENTI.md`). Ten have the municipality as their unit: the value is computed once per
+municipality on the 842 codes of 2026 (`lenses.comune_metrics`, shared with counties.json) and spread onto the hexes
+the original's way. A municipality's 2025 residents are spread over its hexes in proportion to how many of all its
+sample points (`_world.county_samples`) fall in each hex; `density` = those residents ÷ the hex's land area (as the
+original, so it conserves the population: `check` compares it with `_comuni`); every other municipal lens is the mean
+of the hex's municipalities weighted by those residents, except `altitude`, weighted by the hex's samples (area). A
+municipality with a null value is left out of the mean; a hex wholly in it is null. Domains are the 2nd–98th
+percentile of the hex values (the original's `DOMAIN_NOTE`), except `growth` (symmetric around 0). The order below is
+the order in the file; the original's ids are kept where the meaning carries over (`density`, `income`, the land lenses).
 
-| id | group | format | values | note (legend caveat) |
-|---|---|---|---|---|
-| `faith` | `faith` (group "Faith") | `float`, unit `adherents per 100 residents`, domain clamped to `[0, 100]` | 2020 U.S. Religion Census adherents ÷ 2020 population × 100 (compute it; do not trust the RATE columns), per county spread to hexes like the other county lenses. Can exceed 100 (adherents are counted where the congregation is) | required: counts congregations' adherents where they worship, not residents' beliefs; about half of Americans are counted; some traditions (notably historically Black churches) are under-reported; 2020 data |
-| `faith_tradition` | `faith` | `category`: `evangelical`, `mainline`, `black_protestant`, `catholic`, `orthodox`, `lds`, `other` (Latter-day Saints split out of ARDA's "Other") | the county's largest tradition by adherents; null where no adherents were reported | same caveat |
-| `amenities` | `life` | `float`, unit `index`, `higher_is: good` | 100 − 10 × mean z-score of the CDC PLACES age-adjusted shares of frequent mental distress, depression, fair/poor health and no leisure-time activity (state the exact recipe in `description`); null where PLACES has no BRFSS core data (all of KY and PA in the 2025 release): never imputed | required: model-based estimates, not a happiness survey |
-| `disasters` | `hazards` (group "Hazards") | `int`, unit `declarations` | distinct FEMA major-disaster (DR) declarations naming the county since 2000 (Biological/COVID excluded; deduplicated by disaster number) | required: a declaration is an administrative act, not a measure of damage |
-| `veterans` | `people` | `pct` (0..1) | ACS 5-year `B21001_002 / B21001_001` (veterans among civilian adults 18+) | |
+| id | group | format, scale | year | sources | municipal value | null |
+|---|---|---|---|---|---|---|
+| `density` | `people` | `int`, log | 2025 | `istat_population`, `situas` | residents ÷ Situas area (counties.json); the hex shows residents ÷ its land area | never |
+| `growth` | `people` | `pct`, `signed: true`, linear, domain `[-m, m]` | 2019–2025 | `istat_population`, `situas` | (pop 2025 − pop 2019) ÷ pop 2019, 2019 brought to the 2026 codes (`_comuni`); no 25 % cap (the cities' `rate()` cap is not applied to municipalities) | never |
+| `old_age` | `people` | `float`, linear | 2025 | `istat_population` | residents 65+ ÷ residents 0–14 × 100 (`_comuni.age_bands`) | never |
+| `income` | `prosperity` | `usd` (euro), linear | 2024 | `mef_irpef` | reddito complessivo (amount) ÷ number of taxpayers, tax year 2024; the file has exactly the 842 codes | never |
+| `productivity` | `prosperity` | `usd` (euro), linear | 2023 | `istat_sbs` | value added ÷ persons employed of the same table | 2 (Arsiero, Laghi: suppressed) |
+| `manufacturing` | `prosperity` | `pct`, linear | 2024 | `istat_asia` | ASIA section C ÷ all sections | never |
+| `tourism` | `prosperity` | `float`, log | 2025 | `istat_tourism`, `istat_population` | nights 2025 ÷ residents 2025; `note` carries ISTAT's flag (f) | 147 (no row: under the confidentiality threshold) |
+| `altitude` | `land` | `int`, linear | 2021 | `istat_altimetry`, `situas` | ISTAT `MEDIA`; for the 2024 mergers the area-weighted mean of the merged municipalities (stated in the text) | never |
+| `forest`, `farmland`, `developed` | `land` | `pct`, linear | 2021 | `worldcover` | per hex, unchanged from Phase 1 | cells without land pixels |
+| `landslide` | `hazards` | `pct`, linear | 2024 | `ispra_idrogeo`, `situas` | `popfr_p3p4` ÷ `pop_res021`; mergers sum numerators and denominators; `-1` → null | never (no `-1` in the regions) |
+| `flood` | `hazards` | `pct`, linear | 2020 | `ispra_idrogeo`, `situas` | `pop_idr_p2` ÷ `pop_res011` (census **2011**, said in `note`); same treatment | never |
 
-Connecticut: the map's counties are the 2022 planning regions (`09110`…`09190`). Sources on the 8 legacy counties (USRC,
-FEMA) need an overlap crosswalk, or CT stays null and the lens `note`/`description` says so.
+The exposed-population lenses show the **share** of residents, not the count: on a map of municipalities from 125 to
+255,000 residents a count would mostly redraw population; the counts are in counties.json (`landslide_pop`,
+`flood_pop`). Icons not yet in `web/js/icons.js` fall back to the emoji: `l-growth` 📈, `l-age` (exists) 👵,
+`l-productivity` 💼, `l-manufacturing` 🏭, `l-tourism` 🧳, `l-altitude` ⛰️, `l-landslide` 🪨, `l-flood` 🌊.
 
-**As built** (`pipeline/build/lenses.py` `community_lenses`, appended after the land lenses so the
-existing lenses keep their array positions; every county value is spread to hexes with the same population weights as
-the other county lenses, and the county formulas are shared with counties.json):
-
-* `faith` (source `usrc_2020`): county `adherents / POP2020 × 100` (1 decimal); hex = population-weighted mean;
-  `domain` fixed `[0, 100]` (no percentile note); counties can exceed 100 (max ≈ 450). **CT is null** (USRC's 8 old
-  counties are not apportioned: no town-level adherent counts exist), as are the two counties with a blank total.
-* `faith_tradition` (`usrc_2020`): categories in this order `evangelical, mainline, black_protestant, catholic, orthodox,
-  lds, other` (each `{id, name, color, description}`; `other` = ARDA "Other" minus Latter-day Saints). Hex value = the
-  tradition with the most adherents after summing each county's adherents × the share of the county in the hex; null
-  where none were reported. Icon `l-faith-tradition`, name "Largest tradition".
-* `amenities` (`cdc_places`), **named "Wellbeing"** (the id stays `amenities` for URLs and icons; the description says
-  it stands in for the strategy-game Amenities): `100 − 10 × mean(z)` over `mhlth, depression, ghlth, lpa` (`_adjprev`), z against the
-  unweighted mean ± SD of all mapped counties that have all four (the values are printed in `description`); unit
-  `index (100 = average county)`, 1 decimal. Null for KY, PA (and Loving County, TX). PLACES already uses CT planning
-  regions.
-* `disasters` (`fema_declarations`): hex = population-weighted mean of the county counts **rounded to a whole number**
-  (`format: int`); no nulls (0 = no declaration, a real zero). CT regions count a disaster declared for any old county
-  they overlap (Census town crosswalk `ct_cou_to_cousub_crosswalk.xlsx`).
-* `veterans` (`acs_5yr`): pct, 4 decimals; no `note`.
-* Icons (fall back to the emoji until `web/js/icons.js` has them): `l-faith` 🕍, `l-faith-tradition` ⛪, `l-amenities` 🎭,
-  `l-disasters` 🌪️, `l-veterans` 🎖️. Groups `faith` and `hazards` sit between `life` and `land`.
-* `lenses.py` defines `check(web_dir)` (presence, required notes, faith domain, a short coverage summary).
+`lenses.py` defines `check(web_dir)`: every lens has `year`, `source` and `note` (FAIL otherwise); per-lens hex
+summary; municipal values (read from counties.json) inside plausible ranges and nulls only where explained; and, for the
+pipeline's own `web/data` only (the unit tests point `web_dir` elsewhere), the ten values of three municipalities chosen
+by rule (most and least populated, most populated of the 2024 mergers) recomputed from the source interims.
 
 ## resources.json
 
@@ -495,13 +501,47 @@ sample hits. `cbsa` is the cities.json id of the metro/micro area the county bel
 representative US land cell: the one nearest the county's Gazetteer centre point, in its own state where possible, so a
 county smaller than a hex can still be ringed and framed. `null` always means no data.
 
-**Faith, wellbeing, disaster and veteran columns** (`pipeline/build/counties.py` `community_fields`; `fields` describe
-each, same null rules), after `cell`, in this order: `faith` (float, adherents per 100 residents, 1 decimal; null for CT), `faith_tradition` (text: a `faith_tradition`
-category id), `amenities` (float index, 1 decimal), `mhlth` (pct, PLACES age-adjusted frequent mental distress),
-`loneliness` (pct, PLACES; null in about 845 counties of states PLACES 2025 left out), `disasters` (int, DR declarations
-since 2000-01-01, 0 = none), `veterans` (int, `B21001_002`), `veterans_pct` (pct of civilians 18+), `armed_forces` (int,
-ACS `B23025_006`), `armed_forces_pct` (pct of population 16+). A column whose source interim is missing is all null.
-Categorical county columns are `text` (the category id), not `category`.
+**(fork) As built here** (`pipeline/build/counties.py`, Phase 4): one row per **municipality**, the 842 of world.json
+`counties` in the same order; about 215 kB. The original's columns keep their keys and meaning: `geoid` (6-digit code),
+`name` (the official name, bilingual where Situas has two forms: `Aldino/Aldein`), `state` (province car-plate code, the
+states.json `abbr`), `population` (residents on 1 January 2025), `land_km2` (the official Situas area, **inland water
+included**: lagoon and lakes), `density` (population ÷ `land_km2`; the density *lens* divides by the land on the map
+instead), `income` (the `income` lens: declared income per taxpayer), the land shares, `cbsa` (the cities.json id of
+the municipality's SLL 2021; `null` for the 17 municipalities of SLLs centred outside the regions) and `cell` (a land
+cell of the municipality near its Wikidata point, by `cities.point_cell`, the city-banner rule). `home_value`,
+`poverty`, `median_age`, `foreign_born`, `bachelors`, `broadband`, `commute`, `homeownership`, `uninsured` have no open
+municipal source in this version: the columns are there, **always null**. The US-only columns after `cell` (faith,
+wellbeing, disasters, veterans, armed forces) are not built.
+
+After `cell`, in this order: `y_food`, `y_production`, `gdp`, `y_science`, `y_culture` (the five yields of `_comuni`,
+same rules as the cities, `yields.py`; `gdp` is value added, null where suppressed), `employees` (ASIA persons employed,
+all sections), `growth` (`signed: true`), `old_age`, `taxpayers`, `productivity`, `manufacturing`, `nights`, `tourism`,
+`altitude`, `landslide_pop`, `landslide`, `flood_pop`, `flood`. Each lens column equals the municipal value of the lens
+with the same id. **(fork) field keys**: lens columns carry `lens` (the lens id), `sources` and `year`; a `pct` column
+with `"signed": true` may be negative (`check` allows −1..1 there, 0..1 elsewhere).
+
+**(fork) `aggregates`**, the lens metrics of every city, province and the whole map, for the Explorer's SLL and
+province tables (the front end's population-weighted roll-up of municipal ratios is not exact for ratios):
+
+```jsonc
+"aggregates": {
+  "columns": ["population", "land_km2", "density", "growth", "old_age", "taxpayers", "income", "productivity",
+              "manufacturing", "nights", "tourism", "tourism_lower_bound", "altitude", "landslide_pop", "landslide",
+              "flood_pop", "flood"],
+  "cities": {"0528": [636092, 1040, 611.4, 0.0026, 215.8, ...]},   // cities.json id → row (in-region members only)
+  "states": {"BZ": [...]},                                         // states.json abbr → row
+  "nation": [...]                                                  // the 842 municipalities
+},
+"merges": {"istat_altimetry": {"024128": ["024044", "024103"]}, "ispra_idrogeo": {...}}   // 2026 code ← source codes
+```
+
+Every ratio is Σ numerator ÷ Σ denominator over the members (never a mean of ratios): density over the official
+areas, `old_age` from summed age bands, `income` from summed income and taxpayers, `altitude` area-weighted (altimetry
+areas). A member with a null makes the group null (value added per person employed in Schio), with two exceptions:
+provinces and the whole map take value added and persons employed from Istat's published provincial totals (which
+include the suppressed municipalities, as states.json `gdp`); `tourism` follows districts.json: nights of the members
+with a row ÷ residents of all members, with `tourism_lower_bound: true` when a member has no row. Populations equal
+cities.json and states.json (`check`).
 
 ## Optional map-layer files
 

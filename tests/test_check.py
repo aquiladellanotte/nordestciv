@@ -65,7 +65,7 @@ def dataset():
               "lenses": [{"id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "*",
                           "unit": "people / km²", "format": "float", "scale": "log", "domain": [1, 2000],
                           "ramp": ["#000000", "#ffffff"], "higher_is": "neutral", "source": "acs_5yr", "description": "d",
-                          "values": [d0, d0, None, d1, d1, None]}]}
+                          "year": "2025", "note": "A caveat.", "values": [d0, d0, None, d1, d1, None]}]}
     sources = [{"id": "acs_5yr", "title": "ACS", "publisher": "Census", "homepage": "h", "license": "pd", "description": "d",
                 "used_for": ["lenses"], "vintage": "2024", "files": [{"file": "a", "url": "u", "retrieved": "t", "sha256": "s", "bytes": 1}]}]
     resources = {"types": [{"id": "nuclear", "name": "Nuclear", "category": "energy", "emoji": "*", "icon": "r-n", "color": "#e8d44d",
@@ -83,7 +83,9 @@ def dataset():
                          ["021003", "B County", "AL", 2000, 50.0, 40.0, None, None]]}
     interim = {
         "_world": {"data": {"counties": ["021001", "021003"], "county_samples": [[0] * 7, [0] * 7, [], [1] * 7, [1] * 7, []]}},
-        "acs_5yr": {"data": {"geos": {"0500000US021001": {"B01003_001": 1000.0}, "0500000US021003": {"B01003_001": 2000.0}}}},
+        "_comuni": {"data": {"years": {"population": [2019, 2025]},
+                             "comuni": {"021001": {"population": {"2019": 990, "2025": 1000}},
+                                        "021003": {"population": {"2019": 1990, "2025": 2000}}}}},
     }
     return {"world.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
             "lenses.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
@@ -278,7 +280,7 @@ class CheckTest(unittest.TestCase):
     def _add_unsampled_county(self, web, interim, pop):
         interim["_world"]["data"]["counties"].append("021005")
         web["world.json"]["counties"].append({"geoid": "021005", "name": "C County"})
-        interim["acs_5yr"]["data"]["geos"]["0500000US021005"] = {"B01003_001": pop}
+        interim["_comuni"]["data"]["comuni"]["021005"] = {"population": {"2019": pop, "2025": pop}}
 
     def test_unsampled_county_placed_is_noted(self):
         """The lens carries the unsampled county's people (ratio exactly 1), so the line is only a NOTE."""

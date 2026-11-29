@@ -235,7 +235,9 @@ COMUNE_LENSES = {
         "(Istat, confini al 1° gennaio 2026).",
         "note": "Dentro un comune i residenti sono distribuiti in modo uniforme: l'abitato e i boschi dello stesso "
         "comune hanno lo stesso colore. La superficie ufficiale usata nella tabella comprende le acque interne "
-        "(laguna, laghi), che la mappa invece esclude.",
+        "(laguna, laghi), che la mappa invece esclude: per Venezia e i comuni del Garda la mappa mostra una densità "
+        "più alta della tabella. La superficie sulla mappa è misurata con 7 punti per esagono: per i comuni più "
+        "piccoli può scostarsi di molto da quella ufficiale.",
     }),
     "growth": ("growth", "people", {
         "group": "people", "name": "Crescita della popolazione 2019–2025", "icon": "l-growth", "emoji": "📈",
@@ -305,7 +307,7 @@ COMUNE_LENSES = {
         "group": "land", "name": "Altitudine media", "icon": "l-altitude", "emoji": "⛰️",
         "unit": "m s.l.m.", "format": "int", "scale": "linear", "higher_is": "neutral",
         "ramp": ["#0f3b2c", "#3d6b3a", "#8a9a52", "#c9b779", "#e8dccb", "#ffffff"],
-        "source": "istat_altimetry", "sources": ["istat_altimetry"], "year": "2021",
+        "source": "istat_altimetry", "sources": ["istat_altimetry", "situas"], "year": "2021",
         "description": "Media delle quote del territorio del comune, calcolata da Istat sul modello altimetrico "
         "NASADEM entro i confini al 31 dicembre 2021. Per i comuni nati dalle fusioni successive ({merged}) è la "
         "media dei comuni fusi pesata sulla loro superficie: è una regola di questo progetto, non un dato Istat.",
@@ -316,7 +318,7 @@ COMUNE_LENSES = {
         "group": "hazards", "name": "Popolazione in aree a pericolosità da frana", "icon": "l-landslide", "emoji": "🪨",
         "unit": "quota dei residenti", "format": "pct", "scale": "linear", "higher_is": "bad",
         "ramp": ["#14161f", "#2e2a4a", "#5b3466", "#93405f", "#cf6a4a", "#f4b860"],
-        "source": "ispra_idrogeo", "sources": ["ispra_idrogeo"], "year": "2024",
+        "source": "ispra_idrogeo", "sources": ["ispra_idrogeo", "situas"], "year": "2024",
         "description": "Residenti in aree a pericolosità da frana elevata e molto elevata (P3 e P4, mosaicatura ISPRA "
         "2024) diviso i residenti del censimento 2021 sui quali ISPRA calcola l'indicatore. Per i comuni nati da "
         "fusioni dopo i confini del file ({merged}) si sommano i residenti esposti e i residenti dei comuni fusi. "
@@ -328,7 +330,7 @@ COMUNE_LENSES = {
         "group": "hazards", "name": "Popolazione in aree a pericolosità da alluvione", "icon": "l-flood", "emoji": "🌊",
         "unit": "quota dei residenti", "format": "pct", "scale": "linear", "higher_is": "bad",
         "ramp": ["#0d1626", "#16304f", "#1f4f7a", "#2f78a6", "#62a9cf", "#c4e4f2"],
-        "source": "ispra_idrogeo", "sources": ["ispra_idrogeo"], "year": "2020",
+        "source": "ispra_idrogeo", "sources": ["ispra_idrogeo", "situas"], "year": "2020",
         "description": "Residenti in aree a pericolosità idraulica media (scenario P2, mosaicatura ISPRA 2020) diviso "
         "i residenti del censimento 2011 sui quali ISPRA calcola l'indicatore. Per i comuni nati da fusioni dopo i "
         "confini del file ({merged}) si sommano i residenti esposti e i residenti dei comuni fusi. Citazione: "
@@ -481,7 +483,9 @@ def build() -> None:
 # ---------------------------------------------------------------- check
 
 PLAUSIBLE = {  # municipal value ranges outside which something is wrong with the data or the formula
-    "density": (0.5, 10_000), "growth": (-0.5, 0.5), "old_age": (20, 1_000), "income": (8_000, 60_000),
+    # old_age: a hamlet with 6 children and 85 residents over 65 reaches 1,417, a real value; the bound only
+    # catches a formula error (e.g. the bands swapped or a share instead of "per 100")
+    "density": (0.5, 10_000), "growth": (-0.5, 0.5), "old_age": (20, 5_000), "income": (8_000, 60_000),
     "productivity": (5_000, 400_000), "manufacturing": (0, 1), "tourism": (0, 2_000), "altitude": (-5, 3_000),
     "landslide": (0, 1), "flood": (0, 1),
 }
