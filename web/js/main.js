@@ -327,7 +327,7 @@ async function main() {
   })();
   // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
-  const PORTRAIT_ZOOM = 1.3; // the country fills the width (Maine and Washington crop a little; banners stay on screen)
+  const PORTRAIT_ZOOM = 1.3; // the land fills the width (the edges crop a little; banners stay on screen)
   // The scale that frames the whole land in the visible area (URL zoom levels are relative to it).
   const fitIn = (a, padFrac = 0.1) => {
     const padX = Math.min(HOME_PAD_X, (a.x1 - a.x0) * padFrac);
@@ -622,16 +622,20 @@ async function main() {
   installSheetSwipe(() => clearSelection());
 
   // --- URL state -------------------------------------------------------------------------------------------------
-  // #state= accepts a FIPS code ("48", "6"), a postal code ("TX", "tx") or a name ("Texas"). Links keep the form
-  // they were opened with; the app itself writes FIPS.
+  // #state= accepts an Istat province code ("023", "23"), a car-plate code ("VR", "vr") or a name ("Verona"). Links
+  // keep the form they were opened with; the app itself writes the Istat code.
   function stateFromHash(ref) {
     const t = String(ref ?? "").trim();
     if (!t) return -1;
-    if (/^\d{1,2}$/.test(t)) return stateIndex(w, t.padStart(2, "0"));
+    if (/^\d{1,3}$/.test(t)) return stateIndex(w, t.padStart(3, "0"));
     const k = stateIndex(w, t.toUpperCase());
     if (k >= 0) return k;
     const name = t.toLowerCase().replace(/[_+]/g, " ");
-    return w.raw.states.findIndex((st, i) => (states?.[i]?.name || st.name || "").toLowerCase() === name);
+    // a bilingual name matches whole or by either half ("Bolzano/Bozen", "Bolzano", "Bozen")
+    return w.raw.states.findIndex((st, i) => {
+      const nm = (states?.[i]?.name || st.name || "").toLowerCase();
+      return nm === name || nm.split("/").includes(name);
+    });
   }
   let stateHashRef = null; // {idx, raw}: the form of the #state value the current selection came from
   const url = createHashState({

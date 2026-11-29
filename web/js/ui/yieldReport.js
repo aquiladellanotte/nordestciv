@@ -12,8 +12,10 @@ import { t } from "../strings.js";
 
 export const METRO_MIN = 250000; // metros in growth / specialisation / per-person rankings
 export const BIG_METRO_MIN = 500000; // metros in the unemployment rankings
-// Both floors were set for US metros: scale them to this map (nation.json pop_scale, see scale.js).
+// Both floors come from the original's metro areas: scale them to this map (nation.json pop_scale, see scale.js).
 const metroMin = () => Math.round(METRO_MIN / POP.k), bigMetroMin = () => Math.round(BIG_METRO_MIN / POP.k);
+// The population floors in the texts, rounded to the thousand ("30 mila", not "30,1 mila").
+const minText = (n) => compact(Math.round(n / 1000) * 1000);
 const TOP = 8;
 const GDP_ROWS = 8; // industries shown before "Show all"
 // A related map lens for some reports (shown only when lenses.json has it). These are related measures, not the
@@ -71,7 +73,9 @@ export function statDefs(nation) {
     yield: y,
     unit: y.unit,
     description: y.description || "",
-    source: y.key === "gold" ? nation.gdp_vintage || nation.vintage || "" : nation.vintage || "",
+    // (fork) The job yields cite their own source in the description (ASIA, census): nation.vintage is the
+    // population's, so it is not repeated as their source.
+    source: y.key === "gold" ? nation.gdp_vintage || nation.vintage || "" : y.source || "",
     value: y.key === "gold" ? n.gdp ?? n.yields?.gold ?? null : n.yields?.[y.key] ?? null,
   }));
   return [
@@ -193,14 +197,14 @@ function reportPopulation(rep, n, st, metros) {
     groups.push({ title: t(bottom.every((x) => x.v < 0) ? "report.shrinking" : "report.growingLeast", { what }), rows: bottom.map((x) => row(x)) });
   };
   extremes(sorted(st, g), t("report.provincesWhat"));
-  extremes(sorted(metros, g, metroMin()), t("report.citiesWhat", { n: compact(metroMin()) }));
+  extremes(sorted(metros, g, metroMin()), t("report.citiesWhat", { n: minText(metroMin()) }));
   if (groups.length) rep.breakdown = { title: yrs ? t("report.popChangeYears", { y0: String(yrs[0]), y1: String(yrs[1]) }) : t("report.popChange"), note: rep.scope.note, groups };
 
   rep.boards.modes = [
     { id: "abs", label: t("report.largest"), states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population) },
     {
       id: "rel", label: t("report.fastestGrowing"),
-      hint: since ? t("report.growthHint", { since, n: compact(metroMin()) }) : t("report.growthHintNoYear", { n: compact(metroMin()) }),
+      hint: since ? t("report.growthHint", { since, n: minText(metroMin()) }) : t("report.growthHintNoYear", { n: minText(metroMin()) }),
       states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: metroMin() }),
     },
   ];
@@ -219,10 +223,10 @@ function reportUnemployment(rep, n, st, metros) {
   if (fin(n.unemployment)) groups.push({ rows: [{ label: t("common.nation"), value: n.unemployment, text: pct(n.unemployment), strong: true }] });
   const sRows = spread(ss), mRows = spread(sorted(metros, u, bigMetroMin()));
   if (sRows.length) groups.push({ title: rep.scope.label, rows: sRows });
-  if (mRows.length) groups.push({ title: t("report.largeCities", { n: compact(bigMetroMin()) }), rows: mRows });
+  if (mRows.length) groups.push({ title: t("report.largeCities", { n: minText(bigMetroMin()) }), rows: mRows });
   if (groups.length) rep.breakdown = { title: t("report.spread"), note: rep.scope.note, groups };
 
-  const hint = t("report.citiesHint", { n: compact(bigMetroMin()) });
+  const hint = t("report.citiesHint", { n: minText(bigMetroMin()) });
   const o = { fmt: pct, exact: (v) => pct(v, 2) };
   rep.boards.modes = [
     { id: "abs", label: t("report.highest"), hint, states: rank(st, u, o), metros: rank(metros, u, { ...o, min: bigMetroMin() }) },
@@ -253,7 +257,7 @@ function reportGold(rep, nation, n, st, metros) {
   rep.boards.modes = [
     { id: "abs", label: t("report.largestGold"), states: rank(st, gdp, { fmt: money, exact: dollars }), metros: rank(metros, gdp, { fmt: money, exact: dollars }) },
     {
-      id: "rel", label: t("report.perPerson"), hint: t("report.perPersonHint", { years: years[0].toUpperCase() + years.slice(1), n: compact(metroMin()) }),
+      id: "rel", label: t("report.perPerson"), hint: t("report.perPersonHint", { years: years[0].toUpperCase() + years.slice(1), n: minText(metroMin()) }),
       states: rank(st, perPerson, { fmt: money, exact: dollars }), metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: metroMin() }),
     },
   ];
@@ -302,7 +306,7 @@ function reportJobs(rep, def, nation, n, st, metros) {
     { id: "abs", label: t("report.mostWorkers"), states: rank(st, y), metros: rank(metros, y) },
     {
       id: "rel", label: t("report.specialisation"),
-      hint: t("report.specialisationHint", { label: def.label, share: pct(nShare), n: compact(metroMin()) }),
+      hint: t("report.specialisationHint", { label: def.label, share: pct(nShare), n: minText(metroMin()) }),
       states: rank(st, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub }), metros: rank(metros, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub, min: metroMin() }),
     },
   ];

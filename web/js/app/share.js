@@ -132,9 +132,10 @@ export function composeImage(info, { height = IMG_H } = {}) {
   ctx.fillStyle = "#ecd08e";
   spaced(ctx, 1.5);
   // Long Italian lens names shrink (down to 17px), then end in "…", so they never reach the right-hand column.
-  const lensTitle = (lens ? t("share.lensTitle", { name: lens.name }) : t("share.terrain")).toUpperCase();
+  let lensTitle = (lens ? t("share.lensTitle", { name: lens.name }) : t("share.terrain")).toUpperCase();
   let fs = 24;
   ctx.font = `${fs}px ${SERIF}`;
+  if (lens && ctx.measureText(lensTitle).width > 430) lensTitle = String(lens.name).toUpperCase(); // drop "Lente:" first
   while (fs > 17 && ctx.measureText(lensTitle).width > 430) ctx.font = `${--fs}px ${SERIF}`;
   ctx.fillText(fit(ctx, lensTitle, 430), mx + 50, cy - 8);
   spaced(ctx, 0);

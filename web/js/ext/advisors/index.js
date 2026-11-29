@@ -1,4 +1,4 @@
-// Advisors: Civ-style exploration dashboards docked beside the map, linked both ways with it.
+// Advisors: exploration dashboards docked beside the map, linked both ways with it.
 //
 //   app mode "advisor", params {id, ...}  (id = an advisor id, or none for the council picker)
 //   URL hash: #advisor=<id> ("council" for the picker)
@@ -13,38 +13,25 @@ import { frameNation } from "./core/frame.js";
 import { esc, el } from "./core/util.js";
 import { icon } from "../../ui/icon.js";
 
+// (fork) Version 1 keeps the advisors whose figures come from this map's data: Economy, People, Land, Energy and the
+// Explorer. The original's Commerce, Culture, Military, Prosperity and Knowledge advisors were built on US sources
+// (freight flows, religion and wellbeing, defense, housing, degrees) and are removed; a link to one opens the council.
 export const ADVISORS = [
-  { id: "energy", name: "Energy & Resources", role: "Minister of Power", color: "#d98a2b", dark: "#3a1f08", blurb: "Where the power comes from, and what lies underground.", load: () => import("./views/energy.js") },
-  { id: "economy", name: "Economy", role: "Treasurer", color: "#c9a43a", dark: "#3a2c08", blurb: "Who makes what: GDP by industry and the metros that lead it.", load: () => import("./views/economy.js") },
-  { id: "people", name: "People", role: "Keeper of the Census", color: "#c46a4f", dark: "#3a140c", blurb: "Where people live, where they are moving, how old and how new.", load: () => import("./views/people.js") },
-  { id: "prosperity", name: "Prosperity & Housing", role: "Steward of the Hearth", color: "#3f9c82", dark: "#082a22", blurb: "Incomes, home prices, rents and who is being left behind.", load: () => import("./views/prosperity.js") },
-  { id: "knowledge", name: "Knowledge", role: "Royal Scholar", color: "#4a86d6", dark: "#0a1c3a", blurb: "Degrees, broadband and the science workforce.", load: () => import("./views/knowledge.js") },
-  { id: "land", name: "Land", role: "Surveyor General", color: "#6e9a3c", dark: "#18280a", blurb: "Forest, farmland, desert and city: what covers the country.", load: () => import("./views/land.js") },
-  { id: "military", name: "Military", role: "General", color: "#8796ab", dark: "#141b26", blurb: "Bases and ranges, troops and defense dollars by state, and where veterans live.", load: () => import("./views/military.js") },
-  { id: "commerce", name: "Commerce", role: "Master of Trade", color: "#2fa4b8", dark: "#062630", blurb: "The great freight routes between metros, and the busiest ports and airports.", load: () => import("./views/commerce.js") },
-  { id: "culture", name: "Culture", role: "Keeper of Wonders", color: "#c25b9a", dark: "#2e0c22", blurb: "Wonders of the land, faith and wellbeing, and the disasters places endure.", load: () => import("./views/culture.js") },
+  { id: "economy", name: "Economy", role: "Treasurer", color: "#c9a43a", dark: "#3a2c08", blurb: "Who makes what: value added, the cities that lead it and what each specialises in.", load: () => import("./views/economy.js") },
+  { id: "energy", name: "Energy & Resources", role: "Minister of Power", color: "#d98a2b", dark: "#3a1f08", blurb: "The large power plants on the map and what they run on.", load: () => import("./views/energy.js") },
+  { id: "people", name: "People", role: "Keeper of the Census", color: "#c46a4f", dark: "#3a140c", blurb: "Where people live, where they are moving and how old they are.", load: () => import("./views/people.js") },
+  { id: "land", name: "Land", role: "Surveyor General", color: "#6e9a3c", dark: "#18280a", blurb: "Forest, meadows, farmland, rock and town: what covers the land.", load: () => import("./views/land.js") },
   { id: "explorer", name: "Explorer", role: "Cartographer", color: "#9a7bc9", dark: "#1e1236", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
 ];
 // The data files each advisor is built on. An advisor whose files have all loaded as missing (null) is left out of
-// the council and the tab strip until they exist; Prosperity also needs an income figure somewhere.
-// Commerce and Culture are built around FAF freight flows and NPS / religion / CDC figures: with only this map's
-// infrastructure.json or wonders.json they would show US categories and empty tiles, so they wait for those files.
-const NEEDS = {
-  energy: ["resources"], military: ["military"], commerce: ["trade"],
-};
-// Culture is built on US county figures (religion, wellbeing, disasters) that this map does not have: counties.json
-// exists here but its columns for it are null, so it stays hidden without requesting disasters.json.
-const READY = {
-  prosperity: (d) => (d.cities || []).some((c) => c.median_income != null || c.home_value != null),
-  culture: (d) => !!d.disasters || (d.counties?.columns || []).includes("faith"),
-};
+// the council and the tab strip until they exist. (resources.json is a core file: it is never requested from here.)
+const NEEDS = { energy: ["resources"] };
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
 const COUNCIL = (() => {
   const g = [
-    { label: "Wealth and work", ids: ["economy", "prosperity", "commerce", "energy"] },
-    { label: "People and land", ids: ["people", "knowledge", "culture", "land"] },
-    { label: "Defense", ids: ["military"] },
+    { label: "Wealth and work", ids: ["economy", "energy"] },
+    { label: "People and land", ids: ["people", "land"] },
     { label: "Your own questions", ids: ["explorer"] },
   ];
   const listed = new Set(g.flatMap((x) => x.ids));
@@ -87,8 +74,9 @@ export function install(app) {
     .map((n) => app.loadData(n).catch(() => null))));
   const available = (adv) => {
     const id = adv?.id ?? adv;
-    if (!NEEDS[id] && !READY[id]) return true;
-    return (NEEDS[id] || []).some((n) => app.data[n]) || !!READY[id]?.(app.data);
+    if (!byId.has(id)) return false; // a removed advisor (an old link): the council opens instead
+    if (!NEEDS[id]) return true;
+    return NEEDS[id].some((n) => app.data[n]);
   };
 
   // --- top-bar button ---------------------------------------------------------------------------------------------

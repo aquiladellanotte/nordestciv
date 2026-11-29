@@ -538,7 +538,7 @@ function pill(ctx, x, y, w, h) {
 
 // --- lens band edge ------------------------------------------------------------------------------------------------
 
-// A thin bright line where in-band cells meet dimmed US cells, so the selected range reads as a region.
+// A thin bright line where in-band cells meet dimmed cells, so the selected range reads as a region.
 function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
   const { grid, dim } = w;
   const owner = w.raw.owner;
@@ -662,19 +662,38 @@ export function drawNeighbourLabels(ctx, vp, w, Rpx) {
   ctx.lineJoin = "round";
   ctx.font = `italic ${px.toFixed(1)}px ${LABEL_FONT}`;
   if (spaced) ctx.letterSpacing = `${(px * 0.18).toFixed(1)}px`;
+  // Fog strips can be narrow (Lombardia, Svizzera): when the name does not fit at its anchor, try it a little
+  // further out, then upright along the strip; a name that fits nowhere is left out.
+  const OFFS = [0, 4, -4, 8, -8, 12, -12, 16, -16];
   for (const n of w.neighbours) {
     const text = String(n.name).toUpperCase();
-    const sx = (n.x - vp.x0) * s, sy = (n.y - vp.y0) * s;
-    if (sx < -300 || sy < -50 || sx > vp.cssW + 300 || sy > vp.cssH + 50) continue;
-    const half = (ctx.measureText(text).width / 2 + 4) / s, hh = (px * 0.45) / s;
-    let clash = false;
-    for (const fx of [-1, -0.5, 0, 0.5, 1]) for (const fy of [-1, 0, 1]) if (onRegions(n.x + fx * half, n.y + fy * hh)) clash = true;
-    if (clash) continue;
+    const half = (ctx.measureText(text).width / 2 + 4) / s, hh = (px * 0.5) / s;
+    const fits = (x, y, up) => {
+      if (x - (up ? hh : half) < 0 || x + (up ? hh : half) > w.raw.width || y - (up ? half : hh) < 0 || y + (up ? half : hh) > w.raw.height) return false;
+      for (const f of [-1, -0.5, 0, 0.5, 1]) for (const g of [-1, 0, 1]) {
+        const ax = up ? g * hh : f * half, ay = up ? f * half : g * hh;
+        if (onRegions(x + ax, y + ay)) return false;
+      }
+      return true;
+    };
+    let at = null;
+    search: for (const up of [false, true]) {
+      for (const dy of OFFS) for (const dx of OFFS) {
+        if (fits(n.x + dx, n.y + dy, up)) { at = { x: n.x + dx, y: n.y + dy, up }; break search; }
+      }
+    }
+    if (!at) continue;
+    const sx = (at.x - vp.x0) * s, sy = (at.y - vp.y0) * s;
+    if (sx < -300 || sy < -300 || sx > vp.cssW + 300 || sy > vp.cssH + 300) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (at.up) ctx.rotate(-Math.PI / 2);
     ctx.lineWidth = Math.max(1.5, px * 0.12);
     ctx.strokeStyle = `rgba(20,30,40,${0.35 * fade})`;
     ctx.fillStyle = `rgba(232,238,244,${0.5 * fade})`;
-    ctx.strokeText(text, sx, sy);
-    ctx.fillText(text, sx, sy);
+    ctx.strokeText(text, 0, 0);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
   }
   if (spaced) ctx.letterSpacing = "0px";
 }
