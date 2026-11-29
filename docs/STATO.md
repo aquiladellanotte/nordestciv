@@ -1,5 +1,150 @@
 # Stato del progetto
 
+## Fase 3, distretti, meraviglie, infrastrutture — chiusa il 29 novembre 2026
+
+![Pianura veneta con autostrade, ferrovie e meraviglie](images/fase3-mappa.jpg)
+
+Altre viste: [la laguna con le meraviglie di Venezia](images/fase3-laguna.jpg),
+[Belluno, «Città dell'occhiale»](images/fase3-belluno.jpg),
+[i distretti di Venezia](images/fase3-venezia-distretti.jpg).
+
+### Cosa è fatto
+
+- **Distretti**: 88 distretti in 51 città su 52, dal quoziente di localizzazione degli addetti rispetto all'Italia.
+  Ogni città ha un soprannome («Città della concia», «Città dell'occhiale»…), la classe ufficiale ISTAT del suo
+  sistema locale come riscontro e le presenze turistiche per abitante. C'è il tipo nuovo «distretto turistico».
+  Le regole sono spiegate in `docs/DISTRETTI.md`.
+- **Meraviglie**: 40, da quattro regole: 9 siti UNESCO, 10 parchi, 6 università, 15 beni culturali. Ognuna mostra
+  nel riquadro la regola che l'ha scelta e la fonte.
+- **Infrastrutture**: autostrade (386 collegamenti tra esagoni) e ferrovie principali (294) da OpenStreetMap;
+  4 aeroporti e 2 porti da Eurostat.
+- **Centrali**: 43 impianti da 10 MW in su con potenza indicata in OpenStreetMap, 5.526 MW in tutto, con il
+  riepilogo per provincia nel pannello della provincia.
+- **Dieci fonti nuove** scaricate tramite la pipeline; dettagli e riserve in `docs/FONTI.md`.
+- **Front end**: interruttori della mappa per strade, ferrovie, porti e aeroporti, meraviglie; riquadri con unità,
+  fonte e licenza presi dai file dei dati; distretti nel pannello e nella vista della città; consigliere dell'energia
+  di nuovo visibile.
+- **Test**: 268, tutti verdi. `pipeline check`: 62 PASS, 0 WARN, 0 FAIL. 24 viste del sito aperte in un browser
+  senza errori (mancano solo i file previsti: rotte, militare, comuni).
+
+Il codice è stato scritto da sottoagenti su Opus. La sessione principale ha pianificato, verificato e fatto i commit;
+ha corretto di persona un solo carattere, un segnaposto non sostituito nel testo di una regola.
+
+### Criteri di chiusura
+
+| Criterio (SPEC §8) | Esito |
+| --- | --- |
+| Le prove di plausibilità di SPEC §6 passano, o ogni scostamento è spiegato | **Soddisfatto con due scostamenti spiegati** (calzatura «sportiva», meccanica di Vicenza): tabella qui sotto |
+| Ogni meraviglia cita la regola e la fonte | **Soddisfatto**: 40 su 40 nel file, e il riquadro sulla mappa le mostra |
+
+Prove di plausibilità. QL è il quoziente di localizzazione: 1 vuol dire «come in Italia».
+
+| Attesa di SPEC §6 | Che cosa esce | Esito |
+| --- | --- | --- |
+| Arzignano: concia | Gruppo ATECO 151 (concia e pelletteria), QL 29,8, 9.493 addetti. «Città della concia» | Passa |
+| Montebelluna: calzatura sportiva | Gruppo 152 (calzature), QL 22,1, 4.047 addetti. «Città della calzatura» | Passa, **senza «sportiva»**: la classificazione a tre cifre non distingue la calzatura sportiva, e il gruppo degli articoli sportivi (323) ha 265 addetti |
+| Belluno e Cadore: occhialeria | Gruppo 325, che contiene l'occhialeria: Belluno QL 48,3 (6.758 addetti), Pieve di Cadore 54,4 (1.368), Agordo 130,5 (4.349). «Città dell'occhiale» | Passa. Il nome ufficiale del gruppo è «strumenti e forniture mediche e dentistiche»: che siano occhiali lo dice la tabella delle etichette, e lo conferma la classe ISTAT («gioielli, occhiali, strumenti musicali») |
+| Vicenza: oreficeria e meccanica | Gruppo 321 (gioielleria), QL 12,8, 2.857 addetti. «Città dell'oro». Meccanica (divisioni 25 e 28): QL 1,57, 11.174 addetti | Oreficeria passa. **La meccanica si vede nei numeri ma non ha un distretto suo**: sta dentro la zona industriale |
+| Venezia: turismo e porto | Distretto turistico (QL 1,5; 25,5 presenze per abitante) e porto (QL 10,2; 5.775 addetti) | Passa. Il distretto «porto» conta il trasporto per acqua: a Venezia sono soprattutto passeggeri in laguna (4.824 addetti). Le merci del porto stanno nello strato dei porti: 28,5 milioni di tonnellate |
+| Valli dolomitiche: turismo | I sistemi locali che ISTAT classifica come turistici nelle province di Bolzano, Trento e Belluno: 14 su 14 hanno il distretto turistico | Passa |
+| Sponda del Garda: turismo | Lazise, Malcesine e Arco: 3 su 3 | Passa |
+
+Un riscontro in più: tutti i 17 sistemi locali che ISTAT classifica come «turistici» hanno il nostro distretto
+turistico; noi ne troviamo altri 9 (tra cui Venezia, Bolzano, Lazise, Arco).
+
+### Le meraviglie
+
+| Regola | Quante | Quali | Fonte |
+| --- | --- | --- | --- |
+| Siti UNESCO nelle due regioni, uno per sito | 9 | Venezia e la laguna, Vicenza e le ville palladiane, Verona, Orto botanico di Padova, Dolomiti, siti palafitticoli, opere di difesa veneziane, Colline del Prosecco, affreschi di Padova | Wikidata |
+| I parchi nazionali e naturali più estesi | 10 su 16 | Stelvio, Adamello Brenta, Gruppo di Tessa, Vedrette di Ries-Aurina, Fanes-Sennes-Braies, Paneveggio-Pale di San Martino, Colli Euganei, Dolomiti Bellunesi, Delta del Po, Dolomiti di Sesto | Elenco ufficiale delle aree protette, 2010 |
+| Università, per iscritti 2024/2025 | 6 | Padova 72.543, Verona 26.322, Ca' Foscari 18.941, Trento 16.923, Iuav 4.821, Bolzano 3.422 | Ministero dell'Università |
+| Beni culturali con più pagine nei progetti Wikimedia, al più 2 per esagono | 15 | San Marco, Palazzo Ducale, Piazza San Marco, Canal Grande, la Salute, Arena di Verona, basilica del Santo, cappella degli Scrovegni, il Redentore, Teatro Olimpico, Ponte della Libertà, Ponte Pietra, Osservatorio di Asiago, cattedrale di San Vigilio a Trento, Palazzo Chiericati | Wikidata |
+
+### Infrastrutture e centrali
+
+| Elemento | Risultato |
+| --- | --- |
+| Aeroporti, passeggeri 2025 | Venezia 11.836.223, Verona 4.008.002, Treviso 3.198.306. Bolzano sulla mappa senza passeggeri, con la nota che la serie Eurostat si ferma al 2012 |
+| Porti, merci 2025 | Venezia 28.488.000 t, Chioggia 1.005.000 t |
+| Centrali sulla mappa | 33 idroelettriche (2.557 MW), 4 a gas (1.507), 1 a carbone (976), 2 di pompaggio (388), 1 solare (70), 1 a biomasse (17), 1 termovalorizzatore (11) |
+| Riscontro delle centrali | La banca dati europea JRC (2019) ne ha 76 sopra i 10 MW nelle due regioni, la mappa 43; 29 coincidono entro 3 km |
+
+### Cosa è `null` e perché
+
+- **Anno di iscrizione dei siti UNESCO**: quello di Wikidata è dubbio per le Dolomiti e l'elenco ufficiale dell'UNESCO
+  respinge la pipeline. Nessun anno mostrato.
+- **Passeggeri di Bolzano**: Eurostat non li pubblica dopo il 2012.
+- **Merci degli aeroporti; traffico nazionale ed estero dei porti**: le tabelle scaricate non li danno.
+- **Retribuzioni e variazione annua dei distretti**: l'originale le aveva, la nostra fonte no. Nascoste.
+- **Presenze turistiche di 147 comuni**: sotto la soglia di riservatezza, ISTAT non li pubblica. In 27 città il dato
+  è un minimo e porta il segno «≥».
+- **Centrali senza potenza in OpenStreetMap**: 458 su 534. Non compaiono, e la mappa dice che il conto non è la
+  potenza installata.
+
+### Limiti e cose da sapere
+
+- **Venezia è affollata.** Nove meraviglie cadono su tre esagoni del centro storico. Il motore non disegna
+  meraviglie sulla tessera di una città e le sposta sull'esagono libero più vicino: cinque finiscono in terraferma,
+  così Piazza San Marco e il Canal Grande compaiono verso Mestre (vedi la schermata della laguna). Il riquadro dice
+  che sono spostate, ma l'effetto è strano. Padova e Verona hanno lo stesso problema in piccolo. Decisione 1.
+- **Soprannomi usciti dalla regola**: Verona è «Città della carne» (lavorazione delle carni, QL 5,6), Treviso e
+  Conegliano «Città degli elettrodomestici», Vicenza e Bassano «Città dell'oro». 24 città sono «Città turistica».
+  Egna non ha distretti né soprannome: nessun gruppo supera le soglie. Decisione 2.
+- **Distretti minuscoli.** Le soglie copiate dall'originale ammettono un distretto con l'1% degli addetti della
+  città: 15 distretti hanno meno di 200 addetti (Malcesine, svago: 30 addetti). Decisione 3.
+- **Distretti che mancano per come è fatta la fonte.** Il registro delle imprese non conta università statali,
+  scuole, ospedali pubblici e pubblica amministrazione: il «campus» esce solo a Padova e Trento, il distretto dei
+  teatri in nessuna città, quelli del governo e militare sono stati tolti.
+- **Turismo 2025**: usato l'ultimo anno, che include gli affitti privati e non è confrontabile con gli anni prima.
+  L'avvertenza di ISTAT è mostrata accanto al numero. Decisione 6.
+- **Coordinate dei porti da UN/LOCODE**: licenza dei dati non chiara e file non fissato a una versione. Decisione 4.
+- **Classe degli aeroporti**: la regola è quella americana dell'originale (quota dei passeggeri nazionali); qui dà
+  «grande» a tutti e tre e non dice molto.
+- **Dolomiti Bellunesi**: l'elenco ufficiale dà 150 km² da decreto e 310 km² misurati sul perimetro. Si usa il
+  decreto, come scritto in `docs/FONTI.md`: il parco è ottavo; con la superficie misurata sarebbe tra i primi cinque.
+- **Stelvio**: la mappa mostra solo la parte nelle due regioni (122 esagoni; altri 95 sono in Lombardia).
+- **Posizioni indicative**: il porto di Venezia cade nel centro storico, non a Marghera; le università stanno nel
+  centro del comune della sede; la centrale di Ponti sul Mincio (Lombardia) cade su un esagono veronese.
+- **Fusina** risulta a carbone perché è il primo combustibile indicato in OpenStreetMap.
+- **Tre aeroporti fuori**: Verona-Boscomantico (serie Eurostat troppo vecchia), Trento e Padova (assenti da Eurostat).
+- **Consiglieri**: torna Energia. Commercio e Cultura restano nascosti: sono costruiti su dati americani.
+- **L'interfaccia è ancora in inglese**: «UNITED STATES», «Roads», «GDP», «metro». In questa fase sono state tolte
+  solo le affermazioni false (tonnellate americane, fonti federali, «aeroporto solo merci»). I testi sono la Fase 5.
+- **Vecchi difetti che restano**: Tione di Trento a un esagono dall'abitato; tre soli banner nella vista iniziale
+  sul telefono.
+
+### Decisioni che servono da Filippo
+
+**Su questa fase**
+
+1. **Meraviglie di Venezia in terraferma.** Proposta: contare il tetto di 2 per esagono su tutte le meraviglie, non
+   solo sui beni culturali, e far restare sull'isola le icone spostate. Venezia perderebbe Piazza San Marco e Canal
+   Grande a favore dei beni successivi in classifica, altrove. Alternativa: lasciare com'è.
+2. **Soprannomi.** L'elenco è in `docs/DISTRETTI.md`. Il settore lo sceglie la regola; l'etichetta si può cambiare
+   («Città della carne» per Verona va bene?).
+3. **Soglia minima per i distretti.** Aggiungo un minimo di addetti (per esempio 250) alle soglie dell'originale?
+   È una deroga a SPEC §6, che chiede di copiarle.
+4. **Coordinate dei porti.** Proposta: prenderle da Wikidata (CC0) e togliere UN/LOCODE.
+5. **Anno dei siti UNESCO.** Resta vuoto, oppure scarichi tu l'elenco da `whc.unesco.org` e lo leggiamo insieme
+   alle sue condizioni d'uso.
+
+**Prima della Fase 4**
+
+6. **Anno del turismo.** I distretti usano già il 2025 con l'avvertenza. Confermi, o preferisci il 2024?
+7. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto).
+
+**Prima della Fase 5**
+
+8. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
+9. **Consiglieri.** Quali tenere oltre all'Explorer? Commercio e Cultura vanno riscritti o tolti.
+10. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
+11. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
+12. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
+    lente sui gruppi linguistici.
+
+---
+
 ## Fase 2, città ed economia — chiusa il 28 novembre 2026
 
 ![La mappa con le città](images/fase2-mappa.jpg)
@@ -135,32 +280,15 @@ Difetti che restano:
   ogni posizione si sovrappone a un'altra targhetta o esce dallo schermo. Servirebbe una targhetta più corta.
 - **Nomi delle province**: le targhette evitano le altre targhette ma non i nomi delle province, come nell'originale.
 
-### Decisioni che servono da Filippo
-
-**Prima della Fase 3**
-
-1. **Centrali.** Proposta: OpenStreetMap come fonte, con la dicitura «impianti con potenza indicata in
-   OpenStreetMap», e la banca dati JRC (2019) come riscontro al posto del GSE.
-2. **Siti UNESCO seriali.** Proposta: una meraviglia per sito (Dolomiti una volta, non nove).
-
-**Prima della Fase 4**
-
-3. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto).
-4. **Anno del turismo.** Proposta: 2025, con l'avvertenza che include gli affitti privati. Alternativa: 2024.
-
-**Prima della Fase 5**
-
-5. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
-6. **Consiglieri.** Quali tenere oltre all'Explorer?
-7. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
-8. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
-9. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
-   lente sui gruppi linguistici.
+Le decisioni ancora aperte sono elencate nel resoconto della Fase 3, in cima a questo documento.
 
 ### Decisioni già prese
 
 Il 29 novembre 2026, dopo la Fase 2:
 
+- **Centrali**: fonte OpenStreetMap, con la dicitura «impianti con potenza indicata in OpenStreetMap»; la banca
+  dati europea JRC (2019) serve da riscontro.
+- **Siti UNESCO seriali**: una meraviglia per sito.
 - **Tolleranza sull'oro**: approvata. Uno scarto entro l'arrotondamento della fonte (500 € per comune) vale come
   coincidenza. Il criterio dell'oro della Fase 2 è quindi soddisfatto in tutte e nove le province.
 - **Banner nel centro storico**: il banner di una città sta nel punto che Wikidata indica per il comune centrale,

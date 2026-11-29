@@ -14,6 +14,7 @@ sorgente originale, fermati e chiedi a Filippo.
 | `docs/PIANO.md` | Per ogni fonte e builder dell'originale: cosa lo sostituisce o perché si elimina |
 | `docs/FONTI.md` | Per ogni fonte: indirizzo esatto, formato, anno, licenza, esito del download di prova |
 | `docs/DATA_CONTRACTS.md` | La forma di ogni file in `web/data/`: è la legge, insieme a `pipeline/check.py` |
+| `docs/RESE.md`, `docs/DISTRETTI.md` | Le regole delle rese e dei distretti, in parole semplici |
 | `README.md` | README dell'originale (architettura, comandi) |
 
 ## Come si lavora
@@ -118,7 +119,15 @@ Decisi il 29 novembre 2026, dopo la Fase 2:
 - Le costanti del territorio (raggio dell'esagono, margine, regioni, anno dei confini) stanno in
   `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
 - I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
-- `pipeline check` non deve avere FAIL: dalla Fase 2 passa pulito (42 PASS).
+- `pipeline check` non deve avere FAIL: dalla Fase 3 passa pulito (62 PASS). I test sono 268.
+- Distretti: regole, soglie e tabella settore → soprannome in `docs/DISTRETTI.md`; costanti in testa a
+  `pipeline/build/districts.py`. Le prove di plausibilità di SPEC §6 sono righe di `pipeline check`.
+- Meraviglie: quote e tetto per esagono in testa a `pipeline/build/wonders.py`. L'anno di iscrizione UNESCO è `null`
+  di proposito (vedi `docs/FONTI.md`, aggiornamento della Fase 3): non riempirlo da Wikidata.
+- Wikidata: il servizio ufficiale limita le richieste (429); la pipeline passa alla copia QLever e lo registra.
+- `whc.unesco.org` risponde 403 da questo ambiente: non aggirarlo.
+- Prove nel browser: Playwright è già installato; le viste si aprono con l'indirizzo (`#at=x,y,zoom`, `#city=0525`,
+  `#city=0525&view=city`, `#state=TN`). I 404 di `military.json`, `trade.json` e `counties.json` sono attesi.
 - L'API ISTAT (`esploradati.istat.it`) blocca per 1–2 giorni chi supera 5 richieste al minuto: la pipeline impone
   20 secondi tra le richieste. Non chiamare gli indirizzi dei metadati; quello che serve è in `docs/FONTI.md`.
 - Mai `pipeline build` senza nomi o con `--deps` se non si vuole ricostruire il mondo: nominare i builder.
