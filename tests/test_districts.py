@@ -129,6 +129,14 @@ class RuleTest(unittest.TestCase):
             ds = D.evaluate(D.Metrics(a), ["007"], 2_000, wet=False, catalog=self.cat)
             self.assertEqual("tourist_district" in self.ids(ds), passes, emp)
 
+    def test_floor_is_for_cities_only(self):
+        # A municipality of 1,000 persons employed with 150 in hotels and restaurants keeps its district
+        a = asia()
+        a["comuni"]["009"] = rec(1_000, {"I": 150}, {"56": 150})
+        m = D.Metrics(a)
+        self.assertIn("tourist_district", self.ids(D.evaluate(m, ["009"], 1_000, True, self.cat, floor=0)))
+        self.assertNotIn("tourist_district", self.ids(D.evaluate(m, ["009"], 1_000, True, self.cat)))
+
     def test_floor_leaves_badge_logic_alone(self):
         # A city whose only sub-floor district is not its strongest keeps the same badge district
         a = asia()

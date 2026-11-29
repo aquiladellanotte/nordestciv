@@ -15,8 +15,9 @@ The rule (published in the file as `rule`), copied from the original:
 * It **appears** when that LQ is at least MIN_LQ and it has at least MIN_JOBS persons employed or MIN_SHARE of the
   city's ("broad"), or when one of its specialities (`sub`, 3-digit ATECO groups) has an LQ of at least SPECIALTY_LQ
   with at least SPECIALTY_JOBS persons employed or SPECIALTY_SHARE of the city's, and never under MIN_JOBS
-  ("specialty"). (Fork) Either way a district needs at least MIN_DISTRICT_JOBS persons employed: this map's addition,
-  because MIN_SHARE of a small Alpine SLL is a few dozen people.
+  ("specialty"). (Fork) Either way a city's district needs at least MIN_DISTRICT_JOBS persons employed: this map's
+  addition, because MIN_SHARE of a small Alpine SLL is a few dozen people. Municipalities (`counties`) do not get the
+  floor: in a municipality of a few hundred jobs a district of 150 can be a quarter of all its work.
 * The listed speciality (`sub`) is the one with the highest LQ (SPEC section 6, which here overrides the original's
   "most persons employed above the norm") among those that pass the specialty test, or, when none does, among those
   with at least MIN_JOBS persons employed and LQ > 1; ties go to more persons employed, then the lower code.
@@ -94,9 +95,10 @@ RULE_TEXT = (
     f"nome dal distretto più forte, oppure da un distretto con quoziente di almeno {it_num(BADGE_LQ)} e almeno il "
     f"{it_pct(BADGE_SHARE)} degli addetti della città quando c'è, e ha il soprannome della sua specialità quando "
     f"questa ha un quoziente di almeno {it_num(SPECIALTY_LQ)}. Le soglie sono quelle della mappa americana da cui "
-    f"deriva questa, con un'aggiunta di questa mappa: un distretto deve comunque avere almeno "
-    f"{it_num(MIN_DISTRICT_JOBS)} addetti, in qualunque modo si qualifichi, perché nelle città piccole l'"
-    f"{it_pct(MIN_SHARE)} degli addetti può essere poche decine di persone. ASIA non conta la pubblica amministrazione né gli enti pubblici (università statali, ospedali "
+    f"deriva questa, con un'aggiunta di questa mappa: il distretto di una città deve comunque "
+    f"avere almeno {it_num(MIN_DISTRICT_JOBS)} addetti, in qualunque modo si qualifichi, perché nelle città piccole "
+    f"l'{it_pct(MIN_SHARE)} degli addetti può essere poche decine di persone. Il minimo non vale per i distretti dei "
+    f"singoli comuni, dove 150 addetti possono essere un quarto di tutto il lavoro del comune. ASIA non conta la pubblica amministrazione né gli enti pubblici (università statali, ospedali "
     f"pubblici, scuole, forze armate): per questo non ci sono i distretti del governo e militare, e il Campus conta "
     f"solo università e ricerca private. Le presenze turistiche per abitante accompagnano il distretto turistico ma "
     f"non lo assegnano da sole: nessuna città con molte presenze resta senza distretto turistico per la regola degli "
@@ -332,8 +334,12 @@ def pick_speciality(subs: list[tuple]) -> tuple | None:
     return min(subs, key=lambda x: (-x[1], -x[2], x[0]), default=None)
 
 
-def evaluate(m: Metrics, fips: list[str], total: float | None, wet: bool = True, catalog=None) -> list[dict]:
+def evaluate(m: Metrics, fips: list[str], total: float | None, wet: bool = True, catalog=None,
+             floor: float = MIN_DISTRICT_JOBS) -> list[dict]:
     """Every district that passes the rule for this set of municipalities, strongest first (max MAX_PER_CITY).
+
+    `floor` is the fork's minimum of persons employed for any district: MIN_DISTRICT_JOBS for cities, 0 for a
+    single municipality (the `counties` block keeps the original's rule).
 
     `catalog` entries need "id", "naics" and "sub" as a list of group codes (build() passes the expanded catalogue).
     """
@@ -361,7 +367,7 @@ def evaluate(m: Metrics, fips: list[str], total: float | None, wet: bool = True,
                    and (x[2] >= SPECIALTY_JOBS or x[2] >= SPECIALTY_SHARE * total)]
         best_sub = pick_speciality(special or subs)
         specialty = bool(special)
-        if not (broad or specialty) or v["emp"] < MIN_DISTRICT_JOBS:
+        if not (broad or specialty) or v["emp"] < floor:
             continue
         # ranking as in the original: the qualifying speciality with most persons employed above the norm
         strength = max(excess(v["emp"], dlq) if broad else 0, max(x[3] for x in special) if specialty else 0)
@@ -563,7 +569,7 @@ def build() -> None:
         rec = asia["comuni"].get(f)
         if not rec or not rec.get("total"):
             continue
-        dists = evaluate(m, [f], rec["total"], True, catalog)
+        dists = evaluate(m, [f], rec["total"], True, catalog, floor=0)
         out_counties[f] = {"emp": round(rec["total"]), "districts": [[d["id"], d["lq"], d["emp"]] for d in dists]}
 
     industries = {c: {"title": titles.get(c) or title(c), "us_emp": round(m.us([c]))} for c in sorted(used_codes)}
@@ -586,7 +592,7 @@ def build() -> None:
                  "max_per_city": MAX_PER_CITY, "harbor_needs_water": True, "badge_lq": BADGE_LQ,
                  "badge_share": BADGE_SHARE, "college_share": None, "text": RULE_TEXT,
                  "county_note": "I distretti dei comuni seguono la stessa regola, senza la prova dell'acqua per il "
-                                "porto."},
+                                f"porto e senza il minimo di {it_num(MIN_DISTRICT_JOBS)} addetti delle città."},
         "catalog": cat_out,
         "industries": industries,
         "national": {"emp": round(m.us_emp), "avg_pay": None, "area": "Italia"},

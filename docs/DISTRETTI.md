@@ -31,8 +31,8 @@ quindi la soglia di riserva di SPEC (quoziente 1,5) non è servita.
    **almeno 5.000 addetti oppure lo 0,5% degli addetti della città**, e comunque **mai meno di 1.000** (via
    "specialità": per esempio Verona, dove la manifattura nel complesso pesa come in Italia ma la lavorazione della
    carne pesa 5,6 volte).
-3. **In ogni caso un distretto deve avere almeno 250 addetti**, sia che passi per la via ampia sia che passi per
-   una specialità. È l'unica soglia che l'originale non ha: vedi la sezione "Il minimo di 250 addetti".
+3. **In ogni caso il distretto di una città deve avere almeno 250 addetti**, sia che passi per la via ampia sia
+   che passi per una specialità. Il minimo vale solo per le città, non per i singoli comuni. È l'unica soglia che l'originale non ha: vedi la sezione "Il minimo di 250 addetti".
 4. Per essere presa in considerazione una specialità deve avere almeno 1.000 addetti e un quoziente sopra 1. La
    specialità mostrata è quella con il **quoziente più alto** tra quelle che superano la prova del punto 2 (se
    nessuna la supera, tra tutte quelle valide); a parità di quoziente vince quella con più addetti. Così vuole SPEC
@@ -47,7 +47,8 @@ quindi la soglia di riserva di SPEC (quoziente 1,5) non è servita.
    è quello della **specialità** se questa ha un quoziente di almeno **3**, altrimenti quello generico del
    distretto. Una città senza distretti non ha tipo ("diversificata").
 
-Gli stessi criteri, senza la prova dell'acqua, danno i distretti di ogni comune (blocco `counties` del file).
+Gli stessi criteri, senza la prova dell'acqua e senza il minimo di 250 addetti del punto 3, danno i distretti di
+ogni comune (blocco `counties` del file).
 
 ## Il catalogo dei distretti
 
@@ -266,8 +267,8 @@ Sono decisioni per Filippo.
 
 Con le sole soglie dell'originale, la regola dell'1% degli addetti della città faceva comparire, nei piccoli sistemi
 locali alpini, distretti di poche decine di persone: il Complesso per lo svago di Malcesine con 30 addetti,
-l'Acquedotto di Asiago con 63. Per questo un distretto deve ora avere **almeno 250 addetti**, in qualunque modo si
-qualifichi. È una deroga dichiarata a SPEC §6 ("le soglie si copiano dall'originale"), approvata da Filippo; nel file
+l'Acquedotto di Asiago con 63. Per questo il distretto di una città deve ora avere **almeno 250 addetti**, in qualunque
+modo si qualifichi. È una deroga dichiarata a SPEC §6 ("le soglie si copiano dall'originale"), approvata da Filippo; nel file
 è il campo `rule.min_district_jobs`.
 
 Effetto sulle 52 città: i distretti passano da **88 a 71**. Ne escono 17, tutti Acquedotto e diga (10) o Complesso
@@ -295,8 +296,10 @@ per lo svago (7):
 
 Restano 5 Acquedotti e 4 Complessi per lo svago. Nessuna città cambia tipo né distretto più forte, e nessuna resta
 senza distretti per questo (l'unica città senza distretti è Egna, già prima). Le prove di plausibilità passano come
-prima. Il minimo vale anche per i distretti dei singoli comuni (blocco `counties`): lì i distretti passano da 1.163 a
-526 e i comuni con almeno un distretto da 782 a 485, perché molti comuni hanno poche centinaia di addetti in tutto.
+prima. Il minimo **non vale per i distretti dei singoli comuni** (blocco `counties`): in un comune di poche centinaia di
+addetti un distretto di 150 persone può essere un quarto di tutto il lavoro del comune, e applicarlo toglierebbe 637
+distretti comunali su 1.163, un effetto molto più grande di quello deciso. I comuni restano con 1.163 distretti in 782
+comuni, come prima.
 
 **Scelta della specialità (deciso il 29 novembre 2026).** La specialità si sceglie per quoziente più alto, come dice
 SPEC §6, e non per addetti in più della norma come nell'originale. Le due regole danno la stessa specialità in tutte
