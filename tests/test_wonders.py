@@ -156,7 +156,9 @@ class ParkTest(unittest.TestCase):
                           and 1.5 < g.center(*g.col_row(c))[1] < 4.5])
 
     def test_small_share_inside_is_left_out(self):
-        out, _, left = W.parks(self.loc, [park("F", 100.0, square(6.5, 0, 40, 30))])
+        g = HexGrid(1.0, 24, 8)
+        owner = [0 if g.center(*g.col_row(i))[0] < 7 else -2 for i in range(g.size)]
+        out, _, left = W.parks(fake_grid_loc(owner, 24, 8), [park("F", 100.0, square(6.5, 0, 42, 12))])
         self.assertEqual(out, [])
         self.assertEqual(left[0]["code"], "F")
 
@@ -192,16 +194,16 @@ class LandmarkTest(unittest.TestCase):
         self.assertFalse(ok({}))
 
     def test_cap_per_hex_quota_taken_and_ties(self):
-        items = [landmark("Q1", 60, 5.0, {"c": ADM}), landmark("Q2", 50, 5.2, {"c": ADM}),
-                 landmark("Q3", 55, 5.5, {"c": ADM}),  # third on cell 5: over the cap
+        items = [landmark("Q1", 60, 5.0, {"c": ADM}), landmark("Q2", 50, 5.2, {"c": ADM}),  # Q2: third on cell 5
+                 landmark("Q3", 55, 5.5, {"c": ADM}),
                  landmark("Q4", 40, 7.0, {"c": ADM}), landmark("Q9", 40, 8.0, {"c": ADM}),  # tie: Q4 first
                  landmark("Q5", 70, 9.0, {"c": ADM}),  # taken by the UNESCO rule
                  landmark("Q6", 80, 500.0, {"c": ADM}),  # outside the regions
                  landmark("Q7", 90, 3.0, {"c": {"admitted": [], "excluded": ["Q8502"]}})]  # excluded type
         out, stats = W.landmarks(FakeLoc(), items, {"Q41176": "edificio"}, self.SOFT, self.HARD, {"Q5"}, 4)
-        self.assertEqual([w["metrics"]["wikidata"] for w in out], ["Q1", "Q2", "Q4", "Q9"])
+        self.assertEqual([w["metrics"]["wikidata"] for w in out], ["Q1", "Q3", "Q4", "Q9"])
         self.assertEqual([w["rank"] for w in out], [1, 2, 3, 4])
-        self.assertEqual(stats["capped"], [(55, "Q3 de")])
+        self.assertEqual(stats["capped"], [(50, "Q2 de")])
         self.assertEqual(stats["outside"], 1)
         self.assertEqual(out[0]["name"], "Q1 de")  # no Italian label: the German one
         self.assertEqual(out[0]["metrics"]["label"], "de")
@@ -354,7 +356,7 @@ def good_doc():
 
 
 class WondersCheckTest(unittest.TestCase):
-    def run_check(self, doc, n_extra=30):
+    def run_check(self, doc):
         web, _ = dataset()
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("world.json", "cities.json", "sources.json"):
@@ -387,7 +389,7 @@ class WondersCheckTest(unittest.TestCase):
                                                      d["rules"][0]["sources"].append("ghost")),
             "rule without sources": lambda d: d["rules"][0].pop("sources"),
             "duplicate id": lambda d: d["wonders"][2].update(id="wd-Q1"),
-            "three per hex": lambda d: d["wonders"][1:4].__iter__() and [x.update(cell=0) for x in d["wonders"][1:4]],
+            "three per hex": lambda d: [x.update(cell=0) for x in d["wonders"][1:4]],
             "sitelinks zero": lambda d: d["wonders"][1]["metrics"].update(sitelinks=0),
             "components": lambda d: d["wonders"][0]["metrics"].update(components_inside=3),
             "cells": lambda d: d["wonders"][0].update(cells=[5]),
