@@ -174,12 +174,13 @@ const angDist = (a, b) => {
 const BANNER_POP = 2.5e5;
 function blockedCells(w) {
   const out = new Set(w.cityByCell.keys());
-  try { for (const c of metroSpill(w).keys()) out.add(c); } catch { /* no spill art: city tiles only */ }
+  out.soft = new Set(); // spill (town) tiles only: a moved site may still share one on its own landmass
+  try { for (const c of metroSpill(w).keys()) if (!out.has(c)) { out.add(c); out.soft.add(c); } } catch { /* no spill art: city tiles only */ }
   for (const [cell, city] of w.cityByCell) {
     if (!(city.population * POP.k >= BANNER_POP)) continue;
     for (const d of [4, 5]) {
       const j = w.grid.neighbour(cell, d);
-      if (j >= 0) out.add(j);
+      if (j >= 0) { out.add(j); out.soft.delete(j); }
     }
   }
   return out;
@@ -190,6 +191,40 @@ function blockedCells(w) {
  * and only when that ring is all taken (a dense metro on a coast) two rings out. Null-safe for sites without x/y.
  */
 const WATER_OK = new Set(["coast", "bridge", "dam"]);
+// A displaced land site first looks for room on its own landmass: hexes reached from its true hex through land hexes
+// only (no water crossing, so a wonder of Venice stays on the island), up to LAND_RINGS steps out, holding fewer than
+// LAND_MAX sites (more than three glyphs and name plates on one hex stop being readable). A free hex wins; failing
+// that, a town (spill) tile of the same landmass, as on Venice's island where every hex is one. Only when the
+// landmass has no room at all does it fall back to the nearest free hex one or two rings out, as in the original.
+const LAND_RINGS = 3, LAND_MAX = 3;
+function sameLandCell(m, it, blocked, load) {
+  const { grid } = m.w, water = m.w.water;
+  if (water?.[it.cell]) return -1;
+  const tx = Number.isFinite(it.data.x) ? it.data.x : grid.cx(it.cell);
+  const ty = Number.isFinite(it.data.y) ? it.data.y : grid.cy(it.cell);
+  const seen = new Set([it.cell]);
+  let front = [it.cell], best = -1, bestS = Infinity;
+  // a site on a town tile keeps its own hex unless a free hex of the landmass is at hand
+  if (blocked.soft?.has(it.cell) && (load.get(it.cell) || 0) < LAND_MAX) { best = it.cell; bestS = 100; }
+  for (let ring = 1; ring <= LAND_RINGS && front.length; ring++) {
+    const next = [];
+    for (const c of front) {
+      for (let d = 0; d < 6; d++) {
+        const j = grid.neighbour(c, d);
+        if (!(j >= 0) || seen.has(j) || water?.[j] || m.w.raw.owner[j] === -1) continue;
+        seen.add(j);
+        next.push(j);
+        if ((blocked.has(j) && !blocked.soft?.has(j)) || (load.get(j) || 0) >= LAND_MAX) continue;
+        const sc = Math.hypot(grid.cx(j) - tx, grid.cy(j) - ty) / grid.R + (load.get(j) || 0) * 0.7 + (m.w.resources?.byCell?.get(j)?.length ? 0.3 : 0) +
+          (blocked.has(j) ? 100 : 0); // a town tile only when no free hex of the landmass is left
+        if (sc < bestS) { bestS = sc; best = j; }
+      }
+    }
+    front = next;
+  }
+  return best;
+}
+
 function chooseCell(m, it, blocked, load) {
   const { grid } = m.w;
   if (!blocked.has(it.cell)) return it.cell;
@@ -197,6 +232,10 @@ function chooseCell(m, it, blocked, load) {
   const ty = Number.isFinite(it.data.y) ? it.data.y : grid.cy(it.cell);
   const own = new Set(Array.isArray(it.data.cells) ? it.data.cells : []);
   const waterOk = it.kind === "port" || WATER_OK.has(it.motif); // a harbour, a bridge or a lighthouse may stand on water
+  if (!waterOk) {
+    const land = sameLandCell(m, it, blocked, load);
+    if (land >= 0) return land;
+  }
   const ring1 = new Set();
   for (let d = 0; d < 6; d++) ring1.add(grid.neighbour(it.cell, d));
   // a fort or park that spans several hexes may stand anywhere on its own ground nearby
@@ -228,8 +267,12 @@ function place(m) {
   const all = [...m.wonders, ...m.installations, ...m.ports, ...m.airports].sort((a, b) => a.prio - b.prio);
   const res = m.w.resources?.byCell;
   const blocked = blockedCells(m.w);
-  const load = new Map(); // drawCell → sites so far
+  // drawCell → sites; sites that stay on their own hex are counted first, so a moved site knows how full a hex will be
+  const load = new Map();
+  const stays = (it) => !blocked.has(it.cell) || blocked.soft.has(it.cell); // expected to keep its own hex
+  for (const it of all) if (stays(it)) load.set(it.cell, (load.get(it.cell) || 0) + 1);
   for (const it of all) {
+    if (stays(it)) load.set(it.cell, load.get(it.cell) - 1); // its own count, back while it chooses
     it.drawCell = chooseCell(m, it, blocked, load);
     it.nudged = it.drawCell !== it.cell;
     load.set(it.drawCell, (load.get(it.drawCell) || 0) + 1);
