@@ -1,11 +1,11 @@
 // Knowledge advisor: degrees, broadband and the Science yield.
 import { POP } from "../../../scale.js";
 import { esc, fin, ratio, colorScale, robustDomain, RAMPS } from "../core/util.js";
-import { money, pct, int, count3, fmtShort } from "../core/fmt.js";
+import { money, pct, int, count3, fmtShort, fmtValue } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
-import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
+import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy, hideSection } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { scienceLens } from "../core/lenses.js";
 
@@ -64,7 +64,7 @@ export function mount(ctx) {
     const list = mode === "abs" ? topBy(metros.rows, (r) => r.v.y_science, { n: 12 }) : topBy(metros.rows, share, { n: 12, min: METRO_MIN });
     barList(sHost, {
       rank: true, ariaLabel: "Science leaders",
-      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} U.S.`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
+      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `${fmtValue("lq", share(x.r) / usShare)} U.S.`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null),
       onClick: (r) => metros.focus(r.row),
     });
@@ -73,7 +73,7 @@ export function mount(ctx) {
 
   if (!counties) {
     el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the county charts are missing.</p>`);
-    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr"], []));
+    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["istat_asia"], []));
     return {};
   }
 
@@ -117,11 +117,15 @@ export function mount(ctx) {
     });
   }
   drawDeg();
+  // (fork) degrees and broadband have no municipal source on this map: their charts stay hidden
+  const none = (k) => !counties.rows.some((r) => r.v[k] != null);
+  if (none("bachelors")) hideSection(dBody);
 
   // --- broadband ------------------------------------------------------------------------------------------------
   const bBody = section(el, { title: "Who is offline", note: "Counties by the share of households with any broadband subscription (cable, fibre, DSL, satellite or a cellular data plan). Hover a bar to outline those counties." });
   const bHost = document.createElement("div");
   bBody.appendChild(bHost);
+  if (none("broadband")) hideSection(bBody);
   const bbHist = histogram(bHost, {
     values: counties.rows.map((r) => ({ key: r.key, v: r.v.broadband })), bins: 30, domain: [0.5, 1], height: 120,
     fmt: (v) => fmtShort("pct", v), unitLabel: "counties", label: "Histogram of county broadband shares",
@@ -142,11 +146,9 @@ export function mount(ctx) {
     onClick: (r) => counties.focus(r),
   });
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "acs_5yr"], [
-    "Science workers are counted where they live (ACS), not where they work, and cover whole industries (a law firm's receptionist counts; a hospital's researcher does not).",
-    `Degrees and broadband are ${esc(data.countyVintage)} county figures; metro values here are population-weighted roll-ups of their counties.`,
-    "The Science jobs map colours metro and micro areas only (grey hexes are outside them), because the yields come from 1-year ACS data that skip small places.",
-    "Broadband means any paid subscription, including a phone data plan: it measures access at home, not speed.",
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["istat_asia"], [
+    "Science workers are persons employed in firms, counted where they work, and cover whole industries (a law firm's receptionist counts; a public hospital's researcher does not).",
+    "The Science jobs map colours metro and micro areas only (grey hexes are outside them).",
     ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest counties are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
   ]));
 

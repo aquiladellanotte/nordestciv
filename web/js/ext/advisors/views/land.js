@@ -1,4 +1,5 @@
 // Land advisor: national land cover, where each cover dominates, the states' make-up and who works the land.
+import { POP } from "../../../scale.js";
 import { esc, fin, ratio } from "../core/util.js";
 import { pct, int, count3 } from "../core/fmt.js";
 import { shareBar, barList, donut, smallMultiples } from "../core/charts.js";
@@ -7,6 +8,8 @@ import { section, tiles, segmented, lensButton, sourcesHtml, topBy, frameBtn } f
 import { LAND_KEYS, LAND_LABEL, LAND_COLOR, rowsHighlight } from "../core/data.js";
 
 const LENS_OF = { forest: "forest", crop: "farmland", pasture: "farmland", developed: "developed" };
+
+const FOOD_MIN = Math.round(100000 / POP.k); // US metro floor, scaled to this map (nation.json pop_scale)
 
 export function mount(ctx) {
   const { app, data, el, link } = ctx;
@@ -46,7 +49,7 @@ export function mount(ctx) {
   ]));
 
   // --- composition ----------------------------------------------------------------------------------------------
-  const cBody = section(el, { title: "What covers the country", kicker: "Lower 48", note: "Share of the land in each cover type (NLCD 2021, averaged over every hex). Hover a type to light up the hexes where it is the largest cover; click to keep them lit." });
+  const cBody = section(el, { title: "What covers the country", kicker: "", note: "Share of the land in each cover type (ESA WorldCover 2021, averaged over every hex). Hover a type to light up the hexes where it is the largest cover; click to keep them lit." });
   let pinned = null;
   const parts = [...LAND_KEYS.map((k) => ({ key: k, label: LAND_LABEL[k], value: share[k], color: LAND_COLOR[k], text: pct(share[k]) })), { key: "other", label: "Other (barren rock, sand, ice)", value: other, color: "#6c6358", text: pct(other) }].sort((a, b) => (a.key === "other") - (b.key === "other") || b.value - a.value);
   const domHighlight = (k, dim = true) => (dominant.has(k) ? { cells: new Set(dominant.get(k)), dimOthers: dim, color: LAND_COLOR[k] } : null);
@@ -147,21 +150,20 @@ export function mount(ctx) {
   function drawFood() {
     fHost.innerHTML = "";
     const lv = data.levels[fLevel];
-    const list = topBy(lv.rows, (r) => ratio(r.v.y_food, r.v.employed), { n: 10, min: fLevel === "metros" ? 100000 : 0 });
+    const list = topBy(lv.rows, (r) => ratio(r.v.y_food, r.v.employed), { n: 10, min: fLevel === "metros" ? FOOD_MIN : 0 });
     barList(fHost, {
       rank: true, ariaLabel: "Farm, forestry and fishing workers",
       rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: `${count3(x.r.v.y_food)} workers`, value: x.v, text: pct(x.v), color: food?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(lv, [r.row]) : null),
       onClick: (r) => lv.focus(r.row),
     });
-    if (fLevel === "metros") fHost.insertAdjacentHTML("beforeend", `<p class="adv-note">Metros of 100K+ people.</p>`);
+    if (fLevel === "metros") fHost.insertAdjacentHTML("beforeend", `<p class="adv-note">Metros of ${count3(FOOD_MIN)}+ people.</p>`);
   }
   drawFood();
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["nlcd", "acs_1yr"], [
-    "Land cover is NLCD 2021 resampled to about 2 km, so small features (a river valley's farms, a small town) blur into their surroundings.",
-    "Grassland includes lawns and parks (NLCD developed open space); built-up counts only low to high-intensity development.",
-    "Farm workers are counted where they live (ACS) and include forestry and fishing.",
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["worldcover", "istat_census_jobs"], [
+    ...(data.app.data.world?.tables?.notes?.cover ? [esc(data.app.data.world.tables.notes.cover)] : []),
+    "Farm workers are counted where they live (census) and include forestry and fishing.",
   ]));
 
   return {

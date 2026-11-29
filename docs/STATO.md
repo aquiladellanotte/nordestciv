@@ -1,5 +1,142 @@
 # Stato del progetto
 
+## Fase 4, lenti, Explorer, Almanacco — chiusa il 29 novembre 2026
+
+![La lente del reddito medio dichiarato](images/fase4-lente-reddito.jpg)
+
+Altre viste: [la lente delle alluvioni](images/fase4-lente-alluvioni.jpg),
+[la tabella dei comuni nell'Explorer](images/fase4-explorer.jpg),
+[le fonti nell'Almanacco](images/fase4-almanacco.jpg),
+[Venezia dopo la correzione delle meraviglie](images/fase4-laguna.jpg).
+
+### Cosa è fatto
+
+- **Undici lenti per comune e per esagono**, come deciso (frane e alluvioni separate). Dieci sono nuove e colorano
+  gli esagoni con il valore del comune; l'uso del suolo resta nelle tre lenti della Fase 1 (bosco, coltivi,
+  edificato). Ognuna è spiegata in parole semplici in `docs/LENTI.md`.
+- **Tabella dei comuni** (`counties.json`): gli 842 comuni con popolazione, superficie, rese, i valori delle lenti e
+  i conteggi da cui nascono (contribuenti, presenze, residenti esposti). Per città e province i valori si ottengono
+  sommando numeratori e denominatori dei comuni, mai facendo la media dei rapporti.
+- **Explorer** su tre livelli: comuni, città, province. Colonne, grafico e filtri sono quelli di questa mappa; le
+  colonne dell'originale senza fonte non vengono offerte.
+- **Almanacco**: per ognuna delle 25 fonti titolo, ente, licenza, a che cosa serve e, per ognuno dei 75 file,
+  indirizzo, data di scaricamento, impronta sha256 e dimensione. La pagina delle lenti elenca anno, fonti e
+  avvertenza di ciascuna.
+- **Tre fonti nuove per le lenti**: redditi IRPEF (MEF), altimetria dei comuni (ISTAT), frane e alluvioni (ISPRA).
+- **Correzioni alla Fase 3** decise da Filippo: vedi più sotto.
+- **Test**: 304, tutti verdi. `pipeline check`: 92 PASS, 0 WARN, 0 FAIL. 49 viste del sito aperte in un browser senza
+  errori. `web/data` pesa 2,3 MB.
+
+Il codice è stato scritto da sottoagenti su Opus; la sessione principale ha pianificato, verificato e fatto i commit.
+
+### Criteri di chiusura
+
+| Criterio (SPEC §8) | Esito |
+| --- | --- |
+| Ogni lente ha anno, fonte e avvertenza | **Soddisfatto**: 13 voci su 13 nel file (un controllo automatico lo impone) e nella legenda, anche sul telefono |
+| L'Almanacco elenca per ogni fonte indirizzo, data di scaricamento, impronta del file e licenza | **Soddisfatto**: 25 fonti, 75 file, nessuno senza uno dei quattro dati |
+
+### Le lenti
+
+| Lente | Unità | Anno | Fonte | Che cosa non dice |
+| --- | --- | --- | --- | --- |
+| Densità abitativa | abitanti per km² | 2025 | ISTAT, popolazione e superfici | Dentro un comune i residenti sono distribuiti in modo uniforme |
+| Crescita della popolazione | variazione 2019–2025 | 2019–2025 | ISTAT, popolazione | Non distingue nascite, morti e trasferimenti |
+| Indice di vecchiaia | anziani ogni 100 giovani | 2025 | ISTAT, popolazione per età | Confronta solo due fasce d'età |
+| Reddito medio dichiarato | € per contribuente | 2024 | MEF, dichiarazioni IRPEF | È il reddito dichiarato al fisco, non quello delle famiglie |
+| Valore aggiunto per addetto | € per addetto | 2023 | ISTAT, risultati delle imprese | Non è il PIL; vuoti Arsiero e Laghi, oscurati |
+| Quota di addetti nella manifattura | quota degli addetti | 2024 | ISTAT, registro delle unità locali | Solo imprese, contate dove si lavora |
+| Presenze turistiche per abitante | notti per residente | 2025 | ISTAT, movimento dei clienti | Il 2025 include gli affitti privati; 147 comuni non pubblicati |
+| Altitudine media | m s.l.m. | 2021 | ISTAT, altimetria dei comuni | È la media di tutto il territorio, non la quota del paese |
+| Residenti in aree a pericolosità da frana | quota dei residenti | 2024 | ISPRA IdroGEO | Residenti del 2021; non sono le frane avvenute |
+| Residenti in aree a pericolosità da alluvione | quota dei residenti | 2020 | ISPRA IdroGEO | Residenti del **2011**; scenario di pericolosità media |
+| Uso del suolo (bosco, coltivi, edificato) | quota della terra | 2021 | ESA WorldCover | Copertura vista dal satellite, non destinazione d'uso |
+
+Qualche valore, per farsi un'idea: il reddito medio dichiarato va da 13.391 € (Dambel) a 41.554 € (San Vito di
+Cadore), con mediana 25.101 €; le presenze per abitante da 0,1 a 902 (Campitello di Fassa); la quota di residenti in
+aree a pericolosità da alluvione arriva al 97,9% a Salgareda.
+
+### Riscontri indipendenti
+
+- Reddito medio di Verona, Padova, Venezia e Dambel ricalcolato dalla sessione principale direttamente dal file del
+  MEF: coincide.
+- Quote di frane e alluvioni di Salgareda, Verona e Moso in Passiria ricalcolate dal file ISPRA: coincidono.
+- Reddito medio della provincia di Padova ricalcolato dai suoi comuni: 27.394 €, come nella tabella.
+- I residenti distribuiti sugli esagoni dalla lente della densità sommano al totale delle province, senza scarti.
+
+### Correzioni alla Fase 3 (decise da Filippo il 29 novembre)
+
+| Decisione | Che cosa è cambiato |
+| --- | --- |
+| Tetto di 2 meraviglie per esagono su tutte le regole | Escono Piazza San Marco, Canal Grande, Arena di Verona e cappella degli Scrovegni; entrano i duomi di Padova e di Verona, la Basilica Palladiana e San Zeno. Solo il centro di Venezia ne ha tre (sito UNESCO e due università, che hanno la precedenza) |
+| Le icone spostate restano sull'isola | A Venezia nessuna meraviglia compare più in terraferma |
+| Soglia minima dei distretti | Un distretto di città ha almeno 250 addetti: da 88 a 71 distretti, nessun soprannome cambia. Non vale per i distretti dei singoli comuni |
+| Coordinate dei porti da Wikidata | Stessi due porti, sugli stessi esagoni. La fonte UN/LOCODE è stata tolta |
+| Anno dei siti UNESCO dal file ufficiale | **Non applicata come decisa**: vedi sotto |
+| Turismo 2025, due lenti per frane e alluvioni | Applicate |
+
+**L'anno dei siti UNESCO.** Le condizioni d'uso di `whc.unesco.org` dicono che ogni ripubblicazione dei suoi dati
+richiede un'autorizzazione scritta. Quindi l'elenco ufficiale è usato solo come riscontro e nessun suo dato entra
+nel sito. L'anno mostrato è quello di Wikidata, dove coincide con l'elenco ufficiale: otto siti su nove. Per le
+Dolomiti i due anni non coincidono e l'anno non è indicato. Un commit intermedio del ramo `fase-4`, pubblico su
+GitHub, contiene i nove anni presi dall'elenco: è stato corretto dal commit successivo ma resta nella storia.
+
+### Cosa è `null` e perché
+
+- **Presenze turistiche di 147 comuni**: sotto la soglia di riservatezza, non pubblicati da ISTAT. Sulla mappa sono
+  grigi e la legenda li conta («nessun dato»).
+- **Valore aggiunto per addetto di Arsiero e Laghi**: oscurato dalla fonte. Per questo è vuoto anche quello della
+  città di Schio.
+- **Anno di iscrizione delle Dolomiti**: vedi sopra.
+- **Nove colonne dell'originale nella tabella dei comuni** (valore delle case, povertà, età mediana, nati
+  all'estero, laureati, banda larga, pendolarismo, case di proprietà, assicurazione sanitaria): nessuna fonte in
+  questa versione. Restano nel file per rispetto del contratto, vuote, e l'Explorer non le offre.
+
+### Limiti e cose da sapere
+
+- **Densità: la mappa e la tabella usano due superfici.** Sulla mappa i residenti si dividono per la terra
+  dell'esagono; nella tabella per la superficie ufficiale del comune, che comprende laguna e laghi. Per Venezia la
+  mappa dà circa 1.364 abitanti per km², la tabella 596. La legenda lo dice.
+- **Reddito**: diviso per tutti i contribuenti, come nella scheda della fonte. Dividendo solo per chi dichiara un
+  reddito verrebbe circa il 2% in più.
+- **Comuni piccoli, valori estremi**: Dambel (517 contribuenti) ha il reddito più basso; la crescita più alta è
+  +28,7% a Ponte Gardena (251 residenti). Sono valori veri: non c'è una soglia minima di dimensione.
+- **Scale dei colori**: vanno dal 2° al 98° percentile degli esagoni. Nella lente delle frane la pianura è tutta
+  scura (quasi nessun residente esposto); nell'indice di vecchiaia i pochi comuni oltre 390 hanno lo stesso colore.
+- **Tre comuni nati da fusione nel 2024**: per altitudine, frane e alluvioni il valore è ricostruito dai comuni
+  fusi con una regola scritta nella lente.
+- **Consiglieri**: Conoscenza ora mostra solo la classifica della Scienza; Commercio, Cultura, Militare e Prosperità
+  restano nascosti. Da decidere in Fase 5.
+- **Venezia**: nell'esagono di San Marco la targhetta di Ca' Foscari copre in parte l'icona di Palazzo Ducale.
+- **L'interfaccia è ancora in inglese** («UNITED STATES», «Counties», «Metros», «GDP»). In questa fase sono state
+  tolte le affermazioni false rimaste nell'Almanacco e nei consiglieri, compreso un riferimento alle «rese di
+  Civilization» che violava la regola 16. I testi sono la Fase 5.
+
+### Decisioni che servono da Filippo
+
+**Su questa fase**
+
+1. **Anno delle Dolomiti.** Tre strade: correggere la data su Wikidata, con una fonte (consigliata: al download
+   successivo l'anno compare da solo); chiedere l'autorizzazione all'UNESCO (l'interruttore è pronto, spento);
+   lasciare vuoto.
+2. **Storia del ramo `fase-4`.** Vuoi che tolga dalla storia il commit con gli anni presi dall'elenco UNESCO? Serve
+   un push forzato sul ramo di lavoro.
+3. **Reddito medio.** Va bene diviso per tutti i contribuenti?
+4. **Densità.** Va bene che mappa e tabella usino due superfici, dichiarate, oppure preferisci la superficie
+   ufficiale anche sulla mappa?
+
+**Prima della Fase 5**
+
+5. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
+6. **Consiglieri.** Quali tenere oltre all'Explorer? Economia, Persone, Territorio ed Energia funzionano con i
+   nostri dati; Conoscenza è quasi vuoto; Commercio e Cultura vanno riscritti o tolti.
+7. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
+8. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
+9. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
+   lente sui gruppi linguistici.
+
+---
+
 ## Fase 3, distretti, meraviglie, infrastrutture — chiusa il 29 novembre 2026
 
 ![Pianura veneta con autostrade, ferrovie e meraviglie](images/fase3-mappa.jpg)
@@ -114,34 +251,11 @@ turistico; noi ne troviamo altri 9 (tra cui Venezia, Bolzano, Lazise, Arco).
 - **Vecchi difetti che restano**: Tione di Trento a un esagono dall'abitato; tre soli banner nella vista iniziale
   sul telefono.
 
-### Decisioni che servono da Filippo
+### Dopo la chiusura
 
-**Su questa fase**
-
-1. **Meraviglie di Venezia in terraferma.** Proposta: contare il tetto di 2 per esagono su tutte le meraviglie, non
-   solo sui beni culturali, e far restare sull'isola le icone spostate. Venezia perderebbe Piazza San Marco e Canal
-   Grande a favore dei beni successivi in classifica, altrove. Alternativa: lasciare com'è.
-2. **Soprannomi.** L'elenco è in `docs/DISTRETTI.md`. Il settore lo sceglie la regola; l'etichetta si può cambiare
-   («Città della carne» per Verona va bene?).
-3. **Soglia minima per i distretti.** Aggiungo un minimo di addetti (per esempio 250) alle soglie dell'originale?
-   È una deroga a SPEC §6, che chiede di copiarle.
-4. **Coordinate dei porti.** Proposta: prenderle da Wikidata (CC0) e togliere UN/LOCODE.
-5. **Anno dei siti UNESCO.** Resta vuoto, oppure scarichi tu l'elenco da `whc.unesco.org` e lo leggiamo insieme
-   alle sue condizioni d'uso.
-
-**Prima della Fase 4**
-
-6. **Anno del turismo.** I distretti usano già il 2025 con l'avvertenza. Confermi, o preferisci il 2024?
-7. **Lente frane e alluvioni.** Raccomandazione: due lenti (undici in tutto).
-
-**Prima della Fase 5**
-
-8. **File unico di stringhe.** SPEC §5 lo chiede; nell'originale non esiste. Confermi l'intervento?
-9. **Consiglieri.** Quali tenere oltre all'Explorer? Commercio e Cultura vanno riscritti o tolti.
-10. **Etichette dei vicini** (Lombardia, Emilia-Romagna, Friuli Venezia Giulia, Austria, Svizzera): le aggiungo?
-11. **Residenti nella vista città:** nascondere gli esagoni senza residenti?
-12. Le decisioni aperte di SPEC §11: nome pubblico e dominio, hosting e statistiche, invito al contatto, tedesco,
-    lente sui gruppi linguistici.
+Filippo ha deciso il 29 novembre su tutti i punti aperti di questa fase: le correzioni sono descritte nel resoconto
+della Fase 4, in cima a questo documento. Dopo quelle correzioni i distretti sono 71 e le meraviglie di Venezia e
+di Verona sono cambiate; i numeri qui sopra sono quelli alla chiusura della Fase 3.
 
 ---
 

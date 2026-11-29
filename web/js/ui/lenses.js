@@ -1,6 +1,6 @@
 // Lens dock: a quick row (Terrain + the 3 most recent lenses), a grouped lens picker, and a rich legend with a
 // histogram of hex values whose ramp can be hovered or dragged to highlight a band of values on the map.
-import { compact, dec, esc, money } from "../format.js";
+import { compact, dec, esc, int, money } from "../format.js";
 import { lensScale } from "../world.js";
 import { rampColor, parseHex } from "../color.js";
 import { icon, glyph } from "./icon.js";
@@ -17,7 +17,8 @@ export function formatLensValue(lens, v) {
   switch (lens.format) {
     case "category": return lens.categories?.[Math.round(v)]?.name ?? "no data";
     case "usd": case "eur": return money(v);
-    case "pct": return dec(v * 100, v < 0.1 ? 1 : 0) + "%";
+    // (fork) a signed lens (growth) reads +2,1% / −3,4%
+    case "pct": return lens.signed ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${dec(Math.abs(v * 100), 1)}%` : dec(v * 100, v < 0.1 ? 1 : 0) + "%";
     case "int": return intish(v) + (lens.unit?.startsWith("people") ? " /km²" : lens.unit ? " " + lens.unit : "");
     case "minutes": return dec(v, 0) + " min";
     case "years": return dec(v, 1) + " yrs";
@@ -35,7 +36,8 @@ export function formatLensTick(lens, t, k = -1) {
   const v = lens.format === "int" && Number.isFinite(raw) ? Math.round(raw) : raw; // a count never reads "4.5"
   const short = (lens.format === "int" || lens.format === "float") && lens.unit && lens.unit.length > 4
     && !(lens.format === "int" && lens.unit.startsWith("people")) ? { ...lens, unit: null } : lens;
-  let s = formatLensValue(short, v);
+  // money ticks drop the currency (the unit line says "€ per …"), so five ticks fit side by side
+  let s = lens.format === "usd" || lens.format === "eur" ? compact(v) : formatLensValue(short, v);
   const zero = Number.isFinite(v) && Math.abs(v) < 1e-9;
   if (zero) s = s.replace(/^0,0+(?!\d)/, "0");
   if (k === 0 && !zero) s = "≤ " + s;
@@ -199,7 +201,14 @@ export function initLensDock(opts) {
     return h;
   }
 
+  // The lens's year and every source whose numbers enter it, by title (lenses.json year / sources); the original's
+  // single source with its vintage for a file without them.
   function sourceLine(lens) {
+    const title = (id) => sources.find((s) => s.id === id)?.title || id;
+    if (lens.year != null || Array.isArray(lens.sources)) {
+      const ids = Array.isArray(lens.sources) && lens.sources.length ? lens.sources : [lens.source].filter(Boolean);
+      return `${lens.year != null ? `<b class="lg-year">${esc(String(lens.year))}</b> · ` : ""}${ids.map((id) => esc(title(id))).join("; ")}`;
+    }
     const src = sources.find((s) => s.id === lens.source);
     const name = src ? src.publisher && src.title.length > 44 ? src.publisher : src.title : lens.source;
     const vintage = src?.vintage || lensFile?.vintage || "";
@@ -229,6 +238,17 @@ export function initLensDock(opts) {
     }
     histCache.set(key, counts);
     return counts;
+  };
+  // Hexes of the regions with no value (null) are drawn grey (world.js NO_DATA), never as zero: the legend says how many.
+  const noDataHtml = (l) => {
+    const key = `null:${l.id}`;
+    if (!histCache.has(key)) {
+      let n = 0;
+      for (let i = 0; i < l.values.length; i++) if (l.values[i] == null && w.raw.owner[i] >= 0) n++;
+      histCache.set(key, n);
+    }
+    const n = histCache.get(key);
+    return n ? `<span class="lg-nodata" title="Hexes without a value are grey, not zero"><i></i>No data · ${int(n)} hexes</span>` : "";
   };
   const noteHtml = (l) => (l.note ? `<div class="lg-note">${esc(l.note)}</div>` : "");
 
@@ -305,7 +325,7 @@ export function initLensDock(opts) {
       </div>
       <div class="ticks">${ticks}</div>
       ${l.unit ? `<div class="lg-unit">${esc(l.unit)}</div>` : ""}
-      <div class="lg-meta">${hib}<span class="src">${l.unit ? esc(l.unit) + " · " : ""}${sourceLine(l)}</span></div>
+      <div class="lg-meta">${hib}${noDataHtml(l)}<span class="src">${l.unit ? esc(l.unit) + " · " : ""}${sourceLine(l)}</span></div>
       <div class="lg-hint" aria-live="polite">Hover or drag the scale to show only that range</div>`;
     legend.querySelector(".lg-close").onclick = () => opts.onPick(null);
     legend.classList.toggle("expanded", legendExpanded);

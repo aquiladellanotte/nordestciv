@@ -248,7 +248,7 @@
 .adv-thead .th button {
   background: none; border: none; padding: 2px 0; cursor: pointer; color: var(--ink-dim); font-size: 10px; letter-spacing: .05em; line-height: 1.2;
   text-transform: uppercase; font-weight: 600; width: 100%; white-space: normal; hyphens: manual; overflow-wrap: normal;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; /* (fork) 3 lines: long Italian labels */
 }
 .adv-thead .th.r button { text-align: right; }
 .adv-thead .th.l button { text-align: left; }

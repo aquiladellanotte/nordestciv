@@ -1,22 +1,23 @@
 // Explorer: the generic slice-and-dice. Pick a level, any columns, filter, sort, plot any X / Y / size / colour,
 // brush points onto the map, and show a column as a map lens where one exists.
 import { esc, fin, colorScale, robustDomain, extent, RAMPS } from "../core/util.js";
-import { fmtValue, fmtShort, fmtCell, parseNum, count3, int } from "../core/fmt.js";
+import { fmtValue, fmtShort, fmtCell, parseNum, count3, compact, int } from "../core/fmt.js";
 import { rampLegend, swatchLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
 import { section, segmented, selectBox, sourcesHtml, frameBtn } from "../core/view.js";
 import { rowsHighlight, extendData } from "../core/data.js";
 
+// (fork) defaults among this map's columns (a key the level does not have is skipped)
 const DEFAULT_COLS = {
-  states: ["population", "growth", "gdp_pc", "median_income", "unemployment"],
-  metros: ["states", "population", "growth", "gdp_pc", "median_income"],
-  counties: ["state", "population", "density", "income", "poverty"],
+  states: ["population", "growth", "income", "productivity", "old_age"],
+  metros: ["states", "population", "growth", "income", "manufacturing"],
+  counties: ["state", "population", "density", "income", "growth"],
 };
 const DEFAULT_XY = {
-  states: { x: "median_income", y: "growth", s: "population", c: "unemployment" },
-  metros: { x: "gdp_pc", y: "growth", s: "population", c: "median_income" },
-  counties: { x: "income", y: "bachelors", s: "population", c: "density" },
+  states: { x: "income", y: "growth", s: "population", c: "old_age" },
+  metros: { x: "income", y: "manufacturing", s: "population", c: "growth" },
+  counties: { x: "income", y: "old_age", s: "population", c: "altitude" },
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
@@ -30,11 +31,14 @@ const SHORT = {
   def_pct_gdp: "Defense % of GDP", installations: "Instal&shy;lations", encampment: "Garrison", city_type: "City type", n_districts: "Districts (n)",
   qcew_jobs: "Jobs (QCEW)", qcew_pay: "Pay (QCEW)", top_industry: "Top industry", top_lq: "Top LQ", cz_median_age: "Median age (1-yr)",
   cz_degree: "Degree (1-yr)", cz_specialist: "Top citizen", cz_drove_alone: "Drive alone", cz_transit: "Transit", cz_home: "Work from home",
+  // (fork) this map's long column labels, with break points so the header fits a ~60 px column
+  productivity: "Valore ag&shy;giunto per ad&shy;detto", manufacturing: "Quota mani&shy;fattura", old_age: "Indice di vec&shy;chiaia",
+  income: "Reddito medio", growth: "Cre&shy;scita",
 };
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", "contains", "≠"] };
 
 // Remember the explorer's setup per viewer (a convenience; the page works without it).
-const STORE = "advisors.explorer.v1";
+const STORE = "advisors.explorer.v2"; // v2: this map's columns (a v1 setup named US columns)
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch { return null; } };
 const save = (s) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* private mode */ } };
 
@@ -183,7 +187,7 @@ export async function mount(ctx) {
     const syncOps = () => {
       const f = L().field(fsel.value);
       ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option>${esc(o)}</option>`).join("");
-      valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 80K" : "e.g. 1M") : st.level === "counties" ? "e.g. TX" : "text";
+      valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 30k" : "e.g. 10k") : st.level === "counties" ? `e.g. ${L().rows[0]?.v.state || ""}` : "text";
     };
     fsel.select.addEventListener("change", syncOps);
     syncOps();
@@ -203,7 +207,8 @@ export async function mount(ctx) {
     // quick presets
     const presets = document.createElement("span");
     presets.className = "adv-presets";
-    const P = st.level === "counties" ? [["population", "≥", 1e5, "100K+ people"]] : [["population", "≥", 1e6, "1M+ people"], ["population", "≥", 2.5e5, "250K+"]];
+    // population presets sized for this map: municipalities from 10 and 50 thousand, cities and provinces from 100 and 500 thousand
+    const P = (st.level === "counties" ? [5e4, 1e4] : [5e5, 1e5]).map((v) => ["population", "≥", v, `${compact(v)}+ people`]);
     presets.innerHTML = P.map((p, i) => `<button type="button" class="adv-mini" data-preset="${i}">${esc(p[3])}</button>`).join("");
     presets.addEventListener("click", (e) => {
       const i = e.target.closest("[data-preset]")?.dataset.preset;
@@ -352,10 +357,12 @@ export async function mount(ctx) {
     if (!lensFields.length) lensRow.innerHTML = `<span class="adv-note">No map lens for these columns: hover and brush to see places on the map.</span>`;
     fieldInfo.innerHTML = [fx, fy, fs, fc].filter((f, i, a) => f && a.indexOf(f) === i).map((f) => `<p><b>${esc(f.label)}</b>${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ""}: ${esc(f.description || "")}</p>`).join("");
     const srcIds = [fx, fy, fs, fc].filter(Boolean).map((f) => f.source).filter(Boolean);
-    srcEl.innerHTML = sourcesHtml(data, [...srcIds, st.level === "counties" ? "acs_5yr" : "acs_1yr"], [
-      "Columns marked ≈ are population-weighted means of county values: a fair guide, not the true median of the area.",
-      `Metro and state data are ${esc(data.vintage)}; county data are ${esc(data.countyVintage)}. GDP is BEA, counted where the work is done; jobs are counted where people live.`,
-      "Alaska and Hawaii are not on the map, so they are not in the tables.",
+    // Sources of the columns shown, and only the caveats that hold for this level (from the data, no fixed US list).
+    const approx = [fx, fy, fs, fc].some((f) => f && / ≈$/.test(f.label));
+    srcEl.innerHTML = sourcesHtml(data, [...srcIds, L().field("population")?.source].filter(Boolean), [
+      ...(approx ? ["Columns marked ≈ are population-weighted means of county values: a fair guide, not the true median of the area."] : []),
+      ...(st.level !== "counties" && data.app.data.counties?.aggregates ? ["City and province columns from the municipality table are sums of numerators and denominators over the member municipalities, not means of ratios."] : []),
+      `${esc(data.vintage)}; ${esc(data.countyVintage)}.`,
       ...(st.level === "counties" && data.countiesOffMap ? [`${int(data.countiesOffMap)} small counties are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
     ]);
   }

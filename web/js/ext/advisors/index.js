@@ -30,9 +30,14 @@ export const ADVISORS = [
 // Commerce and Culture are built around FAF freight flows and NPS / religion / CDC figures: with only this map's
 // infrastructure.json or wonders.json they would show US categories and empty tiles, so they wait for those files.
 const NEEDS = {
-  energy: ["resources"], military: ["military"], commerce: ["trade"], culture: ["disasters", "counties"],
+  energy: ["resources"], military: ["military"], commerce: ["trade"],
 };
-const READY = { prosperity: (d) => (d.cities || []).some((c) => c.median_income != null || c.home_value != null) };
+// Culture is built on US county figures (religion, wellbeing, disasters) that this map does not have: counties.json
+// exists here but its columns for it are null, so it stays hidden without requesting disasters.json.
+const READY = {
+  prosperity: (d) => (d.cities || []).some((c) => c.median_income != null || c.home_value != null),
+  culture: (d) => !!d.disasters || (d.counties?.columns || []).includes("faith"),
+};
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
 const COUNCIL = (() => {
@@ -270,7 +275,7 @@ export function install(app) {
       <p>Each advisor opens a dashboard on one part of the real economy. Hover anything to see it on the map; hover the map to find it in the charts; click to drill in.</p></div></div>
       ${COUNCIL.map((g) => ({ ...g, list: g.ids.map((id) => byId.get(id)).filter((a) => a && available(a)) })).filter((g) => g.list.length).map((g) => `<h4 class="adv-council-h">${esc(g.label)}</h4><div class="adv-council">${g.list.map((a) => `<button type="button" class="adv-card" data-adv="${a.id}" style="--adv:${a.color}">
         ${emblem(a, 48)}<span class="t"><span class="r">${esc(a.role)}</span><b>${esc(a.name)}</b><span class="d">${esc(a.blurb)}</span></span></button>`).join("")}</div>`).join("")}
-      <p class="adv-note pad">All figures are public data: Census ACS and population estimates, BEA GDP, BLS QCEW, EIA and MSHA site lists, USGS land cover, DoD installation and spending files, FHWA freight flows, USACE and FAA traffic, NPS visits, NSF research spending, the U.S. Religion Census, CDC PLACES, FEMA and NOAA. Each dashboard lists its sources and caveats at the bottom.</p>`;
+      <p class="adv-note pad">All figures are public data from the ${(app.data.sources || []).length} sources listed in the Almanac. Each dashboard lists its sources and caveats at the bottom.</p>`;
   }
 
   // --- map → dashboard --------------------------------------------------------------------------------------------

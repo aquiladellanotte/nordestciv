@@ -255,10 +255,49 @@ const RAW = {
 
   // ---- lenses
   'l-income': {
+    // (fork) a euro sign: this map's money is in euro
     bg: '#2f6b3a',
     paths: [
-      S('M16.4 7.4c-.8-1.5-2.4-2.2-4.4-2.2-2.5 0-4.3 1.3-4.3 3.2s1.8 2.7 4.3 3.3 4.3 1.5 4.3 3.5-1.9 3.2-4.3 3.2c-2.1 0-3.7-.8-4.6-2.4', 2.4),
-      S('M12 2.4v19.2', 2.4),
+      S('M18.2 6.2a7.4 7.4 0 1 0 0 11.6', 2.4),
+      S('M4 10.2h9.6M4 13.8h8.4', 1.8),
+    ],
+  },
+  // (fork) lens glyphs for this map: change of residents, landslide and flood exposure, mean altitude
+  'l-growth': {
+    bg: '#3a5a7a',
+    paths: [
+      T('M3 21h4v-6H3ZM9.5 21h4v-9h-4Z'),
+      F('M16 21h4.4V8H16Z'),
+      S('M3.4 11.6 9.8 6.4l3.2 2.6 6.2-5.6', 2.2),
+      F(poly([[20.8, 2], [21.2, 7], [16.4, 3.4]])),
+    ],
+  },
+  'l-altitude': {
+    bg: '#5a5a4a',
+    paths: [
+      T('M1.6 21.4 8.6 10l3.6 5.4Z'),
+      F('M6.4 21.4 14.2 6.4l8.2 15Z'),
+      D('M11.6 11.4l1.4 1.2 1.2-1.4 1.6 1.4', 1),
+      S('M14.2 6.4V2.2', 1.6),
+      F('M14.2 2.2h4.4l-1.2 1.4 1.2 1.4h-4.4Z'),
+    ],
+  },
+  'l-landslide': {
+    bg: '#6a4a32',
+    paths: [
+      T('M1.8 21.6V9.4l9.6 12.2Z'),
+      F('M2 6.2 21.8 21.6H2Z'),
+      F(circle(15.6, 9.8, 2.2) + circle(19.6, 13.4, 1.6) + circle(11.6, 6.4, 1.6)),
+      D('M4 12.4l3 .8M5 16.4l4.4.6', 1),
+    ],
+  },
+  'l-flood': {
+    bg: '#245f86',
+    paths: [
+      T('M4 11.4 12 4.4l8 7v2.2H4Z'),
+      F('M6.2 12.4h11.6v3.4H6.2Z'),
+      S('M2 17.2c2.5 0 2.5 1.6 5 1.6s2.5-1.6 5-1.6 2.5 1.6 5 1.6 2.5-1.6 5-1.6', 2.2),
+      S('M2 21.4c2.5 0 2.5 1.6 5 1.6s2.5-1.6 5-1.6 2.5 1.6 5 1.6 2.5-1.6 5-1.6', 1.6),
     ],
   },
   'l-home': {
@@ -938,6 +977,10 @@ export const ALIASES = {
   'm-fort': 'm-army',
   'w-natural': 'w-park',
   'l-faith_tradition': 'l-faith-tradition',
+  // (fork) lens ids of this map that reuse a glyph
+  'l-productivity': 'y-gold',
+  'l-manufacturing': 'i-manufacturing',
+  'l-tourism': 'i-accommodation',
   'd-commercial_hub': 'd-commercial-hub',
   'd-industrial_zone': 'd-industrial-zone',
   'd-theater_square': 'd-theater-square',

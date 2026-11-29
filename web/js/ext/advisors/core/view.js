@@ -14,8 +14,15 @@ export function section(parent, { title, note = "", kicker = "", cls = "", open 
   return s.querySelector(".adv-sec-body");
 }
 
-/** Headline tiles: [{label, value, sub, color}] → html */
+/** (fork) Hide the section of a body returned by section() (its chart has no data on this map). */
+export function hideSection(body) {
+  const s = body?.closest?.(".adv-sec");
+  if (s) s.hidden = true;
+}
+
+/** Headline tiles: [{label, value, sub, color}] → html. A tile with no value ("–") is left out (no source here). */
 export function tiles(items) {
+  items = items.filter((t) => t.value !== "–");
   return `<div class="adv-tiles">${items.map((t) => `<div class="adv-tile"${t.color ? ` style="--tc:${esc(t.color)}"` : ""}>
     <span class="k">${esc(t.label)}</span><b title="${esc(t.value)}">${esc(t.value)}</b>${t.sub ? `<span class="s" title="${esc(t.sub)}">${esc(t.sub)}</span>` : ""}</div>`).join("")}</div>`;
 }
@@ -114,6 +121,9 @@ export function lensButton(app, lensId, label) {
  * elsewhere (the lens dock, L): when the map shows none of the options, no button is pressed.
  */
 export function mapPicker(ctx, parent, { options, value, label = "Map" }) {
+  // (fork) an option naming a lens this map does not have is left out, and the first remaining one is the default
+  options = options.filter((o) => { const r = o.lens?.(); return typeof r !== "string" || ctx.app.lensById?.has(r); });
+  if (!options.some((o) => o.value === value)) value = options[0]?.value;
   const row = el("div", "adv-mappick");
   row.innerHTML = `<span class="k">${icon("layers", "▤", { size: 13 })}${esc(label)}</span>`;
   const resolve = (o) => {

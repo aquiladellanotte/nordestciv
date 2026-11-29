@@ -4,7 +4,7 @@ import { esc, fin, colorScale, robustDomain, RAMPS } from "../core/util.js";
 import { pct, int, signedPct, count3, fmtShort, fmtValue } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
 import { createScatter } from "../core/scatter.js";
-import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
+import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy, hideSection } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { growthLens } from "../core/lenses.js";
 
@@ -18,7 +18,7 @@ export function mount(ctx) {
 
   el.insertAdjacentHTML("beforeend", tiles([
     { label: "Residents", value: count3(n.population), sub: data.vintage },
-    { label: `Growth ${yrs.join("–")}`, value: signedPct(n.growth, 2), sub: "Census estimates" },
+    { label: `Growth ${yrs.join("–")}`, value: signedPct(n.growth, 2), sub: data.vintage },
     { label: "Metros & micros", value: int(metros.rows.length), sub: counties ? `${int(counties.rows.length)} counties` : "" },
   ]));
 
@@ -64,7 +64,7 @@ export function mount(ctx) {
 
   if (!counties) {
     el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the county charts are missing.</p>`);
-    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "pep_population"], []));
+    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["istat_population"], []));
     return {};
   }
 
@@ -114,6 +114,8 @@ export function mount(ctx) {
 
   // --- age and foreign-born -------------------------------------------------------------------------------------
   const aBody = section(el, { title: "Age and immigration", note: "Each dot is a county: median age across, share born abroad up, size = population, colour = density. Drag a rectangle to select counties; they light up on the map. Hover the map to find a county here." });
+  // (fork) median age and birthplace have no municipal source on this map: the chart stays hidden
+  if (!counties.rows.some((r) => r.v.median_age != null || r.v.foreign_born != null)) hideSection(aBody);
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
@@ -150,11 +152,9 @@ export function mount(ctx) {
   }
   selInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(null); selInfo.innerHTML = ""; } });
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "pep_population", "acs_5yr", "census_gazetteer"], [
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["istat_population", "situas"], [
     "The growth map colours metro and micro areas by their own change; grey hexes are outside them. Switch the chart to States to colour every hex by its state.",
-    `Growth uses Census population estimates; the population totals are ${esc(data.vintage)}. They are different estimates and do not divide exactly.`,
-    `County figures are ${esc(data.countyVintage)} averages (five years pooled), so they lag the 1-year metro and state numbers.`,
-    "A county's dot shows its median age; the median of a group of counties is not the average of their medians.",
+    `${esc(data.vintage)}; ${esc(data.countyVintage)}.`,
     ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest counties are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
   ]));
 

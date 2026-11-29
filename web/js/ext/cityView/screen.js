@@ -166,15 +166,14 @@ export function countiesTable(m, data) {
   if (!rows.length) return `<p class="muted cv-note">No county rows for this metro.</p>`;
   const maxPop = rows[0][col.population] || 1;
   const show = rows.slice(0, 8);
-  const vint = data.vintage ? ` (${esc(data.vintage)})` : "";
   return `<div class="cv-ctable" role="table" aria-label="Member counties">
     <div class="cv-cr cv-cr-h" role="row"><span role="columnheader">County</span><span role="columnheader">People</span><span role="columnheader">/km²</span><span role="columnheader">Income</span></div>
     ${show.map((r) => `<div class="cv-cr" role="row">
       <span role="cell" class="cv-cn">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar(r[col.population] / maxPop, "var(--sc, #c9a45c)")}</span>
       <span role="cell">${compact(r[col.population])}</span><span role="cell">${r[col.density] != null ? int(r[col.density]) : "–"}</span>
       <span role="cell">${money(r[col.income])}</span></div>`).join("")}
-    ${rows.length > show.length ? `<p class="muted cv-note">and ${rows.length - show.length} more.</p>` : ""}
-    <p class="cv-note">ACS 5-year county estimates${vint}.</p>
+    ${rows.length > show.length && m.w ? `<details class="cv-more"><summary>All ${rows.length} members</summary>${membersHtml(c, m.w)}</details>` : rows.length > show.length ? `<p class="muted cv-note">and ${rows.length - show.length} more.</p>` : ""}
+    ${data.vintage ? `<p class="cv-note">${esc(data.vintage)}.</p>` : ""}
   </div>`;
 }
 

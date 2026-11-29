@@ -343,6 +343,9 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .legend .lg-unit { display: none; margin-top: 1px; color: var(--ink-dim); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 5px; color: var(--ink-dim); font-size: 10.5px; }
 .hib { font-weight: 600; }
+.lg-nodata { display: inline-flex; align-items: center; gap: 4px; }
+.lg-nodata i { width: 10px; height: 10px; border-radius: 2px; background: #55534d; box-shadow: inset 0 0 0 1px rgba(0,0,0,.5); } /* world.js NO_DATA */
+.lg-year { color: var(--ink); font-weight: 600; }
 .lg-hint { margin-top: 4px; font-size: 10.5px; color: rgba(185,171,136,.75); font-style: italic; }
 .lg-hint.on { color: var(--gold-bright); font-style: normal; }
 /* A lens's caveat (lens.note), e.g. what a religion count does and does not measure. Shown everywhere, even on phones. */
@@ -416,6 +419,16 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 #pedia-body td.nm { white-space: nowrap; }
 #pedia-body td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #pedia-body code { font-size: 11px; color: var(--ink-dim); word-break: break-all; }
+/* Almanac sources: licence, use and files; addresses and SHA-256 wrap anywhere so nothing overflows on a phone */
+.src-entry { border-top: 1px solid var(--line); margin-top: 14px; }
+.src-entry p { margin: 4px 0; }
+.src-lic, .src-use { font-size: 12.5px; }
+.src-files { table-layout: fixed; }
+.src-files th:nth-child(2), .src-files td:nth-child(2) { width: 84px; }
+.src-files th:nth-child(3), .src-files td:nth-child(3) { width: 64px; }
+#pedia-body .sha { font: 10px ui-monospace, Menlo, monospace; color: rgba(185,171,136,.8); word-break: break-all; }
+#pedia-body td.nw { white-space: nowrap; }
+.lens-note { margin: 4px 0 0; padding: 4px 8px; border-left: 2px solid var(--gold); background: rgba(201,164,92,.08); font-size: 12.5px; }
 .res-ic { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--gold); color: #f8f0d8; box-shadow: 0 0 0 1px #120d06; }
 .lens-entry { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; }
 .lens-entry h4 { margin-top: 14px !important; }
