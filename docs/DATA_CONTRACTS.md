@@ -1007,6 +1007,11 @@ the counties.json column and this file, so the three always agree.
 A list of `{id, title, publisher, homepage, license, description, used_for, vintage, files: [{file, url, retrieved, sha256, bytes}]}`.
 `files` lists only files the latest `process()` used (`_files`), or every manifest entry if the source didn't say. A file
 saved by `download_prefix()` has a `partial` note in the manifest, and its `sha256`/`bytes` describe the saved part.
+**(fork)** A file that a person delivered by hand (`fetch.adopt_manual`, through `Source.download_or_manual`, used
+only when the download fails) carries an additive `delivery` object, copied from its manifest entry: `{how: "by
+hand", by, delivered (ISO date of delivery, also in `retrieved`), adopted (when the pipeline copied it from
+data/manual/<id>/), url_verified (false: `url` is the address it is declared to come from), manual_file, note?}`.
+A downloaded file has no `delivery`.
 
 ## Browser module boundaries (web/js)
 
