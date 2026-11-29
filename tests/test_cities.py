@@ -149,30 +149,59 @@ class PositionTest(unittest.TestCase):
         self.assertTrue(placed["E"][1].endswith("+moved"))
         self.assertNotEqual(placed["E"][0], 7, "never on land outside the regions")
 
-    def test_point_inside_the_central_municipality_takes_that_hex(self):
+    def test_snaps_to_a_more_populated_neighbour_of_the_municipality(self):
         w = self.world()
         g = HexGrid(**w["grid"])
-        point = (0.3, 0.2)  # inside cell 0, which has fewer residents than cells 1 and 2
+        point = (0.3, 0.2)  # inside cell 0 (100 residents); its neighbour cell 1 has 900
         self.assertEqual(g.cell_at(*point), 0)
-        placed = cities.place(w, g, [("A", 0, 0, point)])
-        self.assertEqual(placed["A"], (0, "wikidata"))
-        self.assertEqual(cities.banner_position(g, 0, point), (0.3, 0.2, "wikidata"), "x, y = the point itself")
+        self.assertEqual(cities.place(w, g, [("A", 0, 0, point)])["A"], (1, "wikidata_near"))
+        x, y, source = cities.banner_position(g, 1, point)
+        self.assertEqual(source, "wikidata_near")
+        self.assertEqual((x, y), tuple(round(v, 1) for v in g.center(*g.col_row(1))),
+                         "snapped: x, y = the banner hex's centre")
+
+    def test_point_hex_kept_and_neighbour_of_another_municipality_ignored(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        point = (7.6, 0.3)  # inside cell 3 (municipality 1, 50 residents); neighbour cell 2 (900) is municipality 0
+        self.assertEqual(g.cell_at(*point), 3)
+        self.assertIn(2, g.neighbours(3))
+        self.assertEqual(cities.place(w, g, [("A", 1, 0, point)])["A"], (3, "wikidata"))
+        self.assertEqual(cities.banner_position(g, 3, point), (7.6, 0.3, "wikidata"), "x, y = the point itself")
+        # rounding to 0.1 km would push a point next to the edge (x = 1.299) into cell 1: more digits are kept
+        self.assertEqual(cities.banner_position(g, 0, (1.2649, 0.0)), (1.26, 0.0, "wikidata"))
+
+    def test_tie_goes_to_the_point_hex(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        point = (5.0, 0.1)  # inside cell 2 (900 residents), as many as its neighbour cell 1
+        self.assertEqual(g.cell_at(*point), 2)
+        self.assertEqual(cities.place(w, g, [("A", 0, 0, point)])["A"], (2, "wikidata"))
+
+    def test_municipality_samples_count_as_belonging(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        point = g.center(*g.col_row(4))  # cell 4: county 1, but municipality 2 has a sample there
+        self.assertEqual(cities.place(w, g, [("A", 2, 0, point)])["A"], (4, "wikidata"),
+                         "cell 5 (also sampled by 2) has fewer residents")
 
     def test_point_on_water_goes_to_the_nearest_land_hex_of_the_province(self):
         w = self.world()
         w["owner"][3] = -1  # cell 3 is water
         g = HexGrid(**w["grid"])
-        point = (7.5, 0.6)  # in cell 3; cell 6 (centre 6.50, 2.25) is nearer than cell 2 (5.20, 0)
+        point = (7.5, 0.6)  # in cell 3; no hex of the ring belongs to municipality 2 (cells 4, 5)
         self.assertEqual(g.cell_at(*point), 3)
-        self.assertEqual(cities.place(w, g, [("A", 1, 0, point)])["A"], (6, "wikidata+nearest"))
+        # cell 6 (centre 6.50, 2.25) is nearer to the point than cell 2 (5.20, 0)
+        self.assertEqual(cities.place(w, g, [("A", 2, 0, point)])["A"], (6, "wikidata+nearest"))
+        self.assertEqual(cities.banner_position(g, 6, point)[2], "wikidata_near")
         w["owner"][6] = 1  # cell 6 belongs to another province: the nearest of province 0 is cell 2
-        self.assertEqual(cities.place(w, g, [("A", 1, 0, point)])["A"], (2, "wikidata+nearest"))
+        self.assertEqual(cities.place(w, g, [("A", 2, 0, point)])["A"], (2, "wikidata+nearest"))
 
     def test_point_on_land_outside_the_regions_or_off_the_grid(self):
         w = self.world()
         g = HexGrid(**w["grid"])
         self.assertEqual(g.cell_at(9.1, 2.25), 7)  # cell 7: land outside the regions
-        cell, how = cities.place(w, g, [("A", 1, 0, (9.1, 2.25))])["A"]
+        cell, how = cities.place(w, g, [("A", 2, 0, (9.1, 2.25))])["A"]
         self.assertEqual(how, "wikidata+nearest")
         self.assertIn(cell, (3, 6), "a neighbour of cell 7 in province 0")
         self.assertEqual(cities.place(w, g, [("A", 1, 0, (-50.0, -50.0))])["A"], (0, "wikidata+nearest"))
@@ -184,15 +213,16 @@ class PositionTest(unittest.TestCase):
         self.assertEqual(placed, {"A": (1, "own"), "C": (4, "samples")})
         x, y, source = cities.banner_position(g, 1, None)
         self.assertEqual(source, "residents")
-        self.assertEqual((x, y), g.center(*g.col_row(1)), "x, y = the hex centre")
+        self.assertEqual((x, y), tuple(round(v, 1) for v in g.center(*g.col_row(1))), "x, y = the hex centre")
 
     def test_two_cities_wanting_the_same_hex(self):
         w = self.world()
         g = HexGrid(**w["grid"])
-        point = (0.6, 0.0)  # in cell 0; of its neighbours, cell 1 is the nearest to the point
+        point = (0.6, 0.0)  # in cell 0; both cities snap to cell 1 (900 residents)
         placed = cities.place(w, g, [("A", 0, 0, point), ("B", 0, 0, point)])
-        self.assertEqual(placed["A"], (0, "wikidata"), "the bigger city chooses first")
-        self.assertEqual(placed["B"], (1, "wikidata+moved"))
+        self.assertEqual(placed["A"], (1, "wikidata_near"), "the bigger city chooses first")
+        self.assertEqual(placed["B"], (0, "wikidata_near+moved"), "the free land hex nearest to the point")
+        self.assertEqual(cities.banner_position(g, 0, point)[2], "wikidata")
 
     def test_footprint_majority(self):
         w = self.world()

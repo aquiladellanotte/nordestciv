@@ -163,10 +163,11 @@ system (SLL 2021)** whose central municipality is in the two regions: 52 today.
                                   // bilingual where there is one ("Bolzano/Bozen")
   "states": ["PD", "VE"],         // abbrs of the provinces of its members in the regions, most populous first
   "metro": true, "capital": false, // every city: there is no national capital on this map
-  "x": 133.9, "y": 203.0,         // the central municipality's Wikidata point (map km), see "Position"
-  "cell": 8602,                   // land cell of the regions (owner >= 0), unique per city; banners anchor here
-  "position_source": "wikidata",  // (fork) "wikidata" (x, y = the Wikidata point) or "residents" (fallback, x, y =
-                                  // the centre of the most populated hex of the central municipality)
+  "x": 133.8, "y": 204.8,         // map km: the Wikidata point, or the banner cell's centre (see "Position")
+  "cell": 8696,                   // land cell of the regions (owner >= 0), unique per city; banners anchor here
+  "position_source": "wikidata_near", // (fork) "wikidata" (x, y = the Wikidata point, in the banner cell),
+                                  // "wikidata_near" (snapped near the point; x, y = the cell centre) or "residents"
+                                  // (no Wikidata point: most populated hex; x, y = the cell centre)
   "population": 636092,           // residents on 1 January of nation.json `year` (Istat), members in the regions
   "employed": 284624,             // employed residents aged 15+ (Istat permanent census, nation.json years.employed)
   "yields": {"food": 5121, "production": 76992, "gold": 14919243000, "science": 36722, "culture": 1853},  // see docs/RESE.md
@@ -204,20 +205,27 @@ system (SLL 2021)** whose central municipality is in the two regions: 52 today.
 * **Gold (`gdp`)** = the sum of the members' value added; a member Istat suppressed (2023: Arsiero 024007 and Laghi
   024049, in Schio's SLL) is left out and listed in `gdp_suppressed` (never reconstructed). `gdp` is null only if every
   member is suppressed. Unit `eur`.
-* **Position (fork rule, decided on 29 November 2026)**: the banner goes to the historic centre of the central
-  municipality, taken from its coordinates in Wikidata (P625, source `wikidata_comuni`), projected to map km. The
-  banner cell is the land cell of the regions (`owner >= 0`) that contains that point; if the point falls on water,
-  on land outside the regions or off the grid, the land cell of the central municipality's province (`owner ==` its
-  index) whose centre is nearest to the point (searched within 10 rings, then over the whole grid; ties: lower
-  index). The cell need not be assigned to the central municipality itself (`_world.county` is decided by the cell's
-  centre sample): a town on a municipal border can sit on a hex counted for the neighbour. `x`, `y` = the projected
-  point, not the hex centre; `position_source` = `"wikidata"`. **Fallback** for a central municipality without
-  Wikidata coordinates (none today): the earlier rule, the hex with the most census residents (`_world.pop`) among
-  the hexes whose municipality is the central one, or, if it has none, among the hexes where one of its 7 sample
-  points falls (ties: more samples in the municipality, then the lower cell index); `x`, `y` = that hex's centre,
-  `position_source` = `"residents"`. Either way, bigger cities choose first; a taken hex passes to the next
-  candidate, then to the nearest free land cell of the regions within 2 rings. The rule is also written in
-  nation.json `position_rule`.
+* **Position (fork rule, decided on 29 November 2026)**: the banner goes to the centre of the central
+  municipality, found from its coordinates in Wikidata (P625, source `wikidata_comuni`), projected to map km. Take the
+  cell that contains the point and its six neighbours; among those that are land of the regions (`owner >= 0`) and
+  belong to the central municipality (`_world.county` is the municipality, or the municipality is among the cell's
+  `_world.county_samples`), the banner cell is the one with the most census residents (`_world.pop`); ties: the
+  point's own cell, then the lower index. Why: Wikidata coordinates are sometimes rounded to hundredths of a degree
+  (about 1 km) or sit off the built-up centre; within one hex of the point, the municipality's most populated hex is
+  the town centre. If none of the seven cells qualifies (the point is on water, on land outside the regions or off
+  the grid), the land cell of the central municipality's province (`owner ==` its index) whose centre is nearest to
+  the point (searched within 10 rings, then over the whole grid; ties: lower index). The cell may be assigned to a
+  neighbouring municipality (`county` is decided by the cell's centre sample) when the central one has a sample in
+  it. **Fallback** for a central municipality without Wikidata coordinates (none today): the earlier rule, the hex
+  with the most residents among the hexes whose municipality is the central one, or, if it has none, among the hexes
+  where one of its 7 sample points falls (ties: more samples in the municipality, then the lower cell index). Either
+  way, bigger cities choose first; a taken hex passes to the next candidate, then to the nearest free land cell of
+  the regions within 2 rings. **`x`, `y` and `position_source`**: the projected Wikidata point and `"wikidata"` when
+  the banner cell contains the point; otherwise the banner cell's centre, with `"wikidata_near"` (the city has a
+  Wikidata point but the banner was snapped to a neighbour, to the nearest land of the province or moved by
+  uniqueness) or `"residents"` (no Wikidata point). So `x`, `y` never lie outside the banner cell. They are rounded to
+  0.1 km, with more digits only where that rounding would cross the cell's edge (Malcesine: 2 digits). The rule is also
+  written in nation.json `position_rule`.
 * **`footprint`**: a land cell of the regions (`owner >= 0`) belongs to a city when at least 4 of its 7 municipality
   samples (`_world.county_samples`) fall in the city's `counties`. The city's own `cell` is always included, so
   `footprint` is never empty.
@@ -234,7 +242,7 @@ comes near it). Today every city, every province and the nation have a rate. `ch
 none while `growth_years` is set, if rows disagree on `growth_years`, or if it does not end at nation.json `year`.
 
 **Checks** (`cities.check`, the Phase 2 closing criteria): 52 cities; banner cells on land of the regions and unique;
-`position_source` valid, with a count of banners from Wikidata and of fallbacks; the banner of the city centred on
+`position_source` valid, with the count of each of its three values; the banner of the city centred on
 Venezia (027042) not on the municipality's most populated hex (world.json `pop`, i.e. Mestre) and with at least 4 of
 its 6 neighbours water (the lagoon's historic centre);
 the ten most populous listed for a human to judge; every null yield explained (only Gold, by `gdp_suppressed`);

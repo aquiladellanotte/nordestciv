@@ -749,6 +749,10 @@ Cose emerse:
 
 Deciso con Filippo: il banner di ogni città sta nel centro storico del comune centrale, preso dalle coordinate del
 comune in Wikidata, non più sull'esagono più popolato (Venezia cadeva su Mestre). Modulo `wikidata_comuni` (F13).
+Regola rifinita lo stesso giorno: poiché alcune coordinate sono arrotondate o fuori dall'abitato, il banner va
+sull'esagono più popolato del comune tra quello che contiene il punto e i sei vicini (dettagli in
+`docs/DATA_CONTRACTS.md`, cities.json). Esito: 34 banner sull'esagono del punto, 18 spostati su un vicino più
+popolato, nessuno senza coordinate; Venezia resta sull'isola del centro storico.
 
 | | |
 | --- | --- |
