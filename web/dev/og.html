@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Link preview — Nord-Est (dev)</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; background: #0b1520; color: #efe4c6; font: 13px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; }
+    main { padding: 16px; }
+    canvas { display: block; border: 1px solid rgba(201,164,92,.4); max-width: 100%; height: auto; }
+    #small { width: 600px; margin-top: 16px; }
+    p { color: #b9ab88; max-width: 900px; }
+    a, button { color: #ecd08e; }
+    button { font: 12px Georgia, serif; background: #223244; border: 1px solid #c9a45c; border-radius: 4px; padding: 4px 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>The link-preview image (<code>web/og-image.png</code>, 1200×627) drawn with the app's own renderer and data (the
+      home view of the map, as in the trailer: <code>dev/trailer/stage.js</code>) plus the name, subtitle, address and
+      credit from <code>js/strings.js</code>. Press <b>Download PNG</b> and save it as <code>web/og-image.png</code>. Below it,
+      the same image at 600 px, the size of a LinkedIn post. <a href="trailer.html">Trailer</a> · <a href="art.html">Art gallery</a></p>
+    <p><button id="dl" disabled>Download PNG</button> <span id="status">Loading data…</span></p>
+    <canvas id="og" width="1200" height="627"></canvas>
+    <img id="small" alt="The preview at 600 px">
+  </main>
+  <script type="module" src="og.js"></script>
+</body>
+</html>

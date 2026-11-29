@@ -308,7 +308,7 @@ export function buildStoryboard(stage, cfg = CONFIG) {
           title: vw.name,
           sub: year ? `Patrimonio dell'umanità UNESCO dal ${year}` : "Patrimonio dell'umanità UNESCO",
           source: stripParen(won.vintage?.unesco || ""),
-        }, win(t, 3.0, VEN_T - 0.1, 0.45, 0.3), clamp01((t - 3.0) / 0.6));
+        }, win(t, 2.5, VEN_T - 0.1, 0.45, 0.3), clamp01((t - 2.5) / 0.6));
       }
     },
   });

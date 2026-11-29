@@ -18,7 +18,7 @@ import { buildScore, toWav, SR } from "./score.js";
 
 // Optional local receiver that writes POSTed files into the project's out/ folder (dev only).
 const RECEIVER = "http://127.0.0.1:8799/";
-const BITRATE = 5.6e6; // target (variable bitrate); ~6 Mbps keeps 30 s under ~25 MB for easy tweeting
+const BITRATE = 4.8e6; // target (variable bitrate); ~5 Mbps keeps the 37 s trailer (with its AAC track) under ~25 MB for easy posting
 const KEY_EVERY = 60; // frames (2 s)
 const STILL_EVERY = 45; // frames (1.5 s) between review stills
 const AUDIO_BITRATE = 192000;

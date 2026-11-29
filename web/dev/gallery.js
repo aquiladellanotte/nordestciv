@@ -1,5 +1,7 @@
 // Art gallery: every piece of tile art side by side, drawn by the REAL art modules (render/art/*, icons.js,
 // banners.js), so an artist's change shows up on reload. Open http://127.0.0.1:8765/dev/art.html.
+// The map layers and sites sections draw the original's made-up US-style sample data (forts, trade arcs) on purpose:
+// this map has no military.json or trade.json, but the art for them still exists in render/art/.
 //
 // Sections: terrain specimens (cover × relief at four zoom tiers), a synthetic landscape rendered by map.js
 // drawStatic (coast, lake, river, borders, cities), city tiles by population, water pieces, the static map layers
@@ -429,7 +431,7 @@ async function renderBanners() {
     { c: big.find((c) => Number.isFinite(c.growth) && c.growth > 0.05) || big[3], note: "fast growth" },
     { c: big.find((c) => Number.isFinite(c.growth) && c.growth < 0) || big[5], note: "shrinking" },
     { c: { ...big[1], id: `${big[1].id}-nogrowth`, growth: null }, note: "no growth data" },
-    { c: cities.find((c) => c.capital) || cities.find((c) => c.id === "47900"), note: "capital" },
+    { c: cities.find((c) => c.capital), note: "capital" }, // this map has no capital: the entry drops out
     { c: big[0], note: "selected", selected: true },
   ].filter((p) => p.c);
   for (const Rpx of [6, 16, 30]) {
@@ -640,7 +642,31 @@ function renderSites() {
   drawPlaque(ctx, "Fort Bragg", 580, 8, { kind: "fort" });
 }
 
-function renderCitizens() {
+// Citizen labels: CITIZEN_KINDS has a label only for the kinds this map shows (the age row, strings.js); the others
+// take theirs from citizens.json `groups`, else the kind id.
+let citizenLabels = new Map();
+async function loadCitizenLabels() {
+  try {
+    const r = await fetch("../data/citizens.json");
+    if (!r.ok) return;
+    const d = await r.json();
+    for (const groups of Object.values(d.groups || {})) for (const g of groups || []) if (g?.key && g.label) citizenLabels.set(g.key, g.label);
+  } catch { /* labels fall back to the kind id */ }
+}
+/** `str` shortened with "…" to fit maxW css px in the gallery's label font (long Italian labels would overlap). */
+function clip(ctx, str, maxW) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = "10.5px -apple-system, system-ui, sans-serif";
+  let s = str;
+  while (s.length > 3 && ctx.measureText(s).width > maxW) s = s.slice(0, -2);
+  ctx.restore();
+  return s === str ? s : `${s.trimEnd()}…`;
+}
+const citizenLabel = (kind) => CITIZEN_KINDS[kind]?.label || citizenLabels.get(kind) || kind;
+
+async function renderCitizens() {
+  await loadCitizenLabels();
   const sec = section("citizens", "Citizens",
     "<code>render/art/people.js</code>: every citizen kind of citizens.json, by row, drawn by <code>drawCitizen()</code> on canvas at " +
     "16, 24, 40 and 64 px (one neutral skin tone for every figure), then five variants (hair colour and a slight clothing shade only), greyed (<code>dim</code>) and on a disk; the last line is the HTML " +
@@ -660,7 +686,7 @@ function renderCitizens() {
         drawCitizen(ctx, kind, x + sz / 2, y0 + 66 - sz / 2, sz);
         x += sz + 4;
       }
-      text(ctx, CITIZEN_KINDS[kind].label, x0, y0 + 76, { color: dimColor(), align: "left", font: "10.5px -apple-system, system-ui, sans-serif" });
+      text(ctx, clip(ctx, citizenLabel(kind), colW - 12), x0, y0 + 76, { color: dimColor(), align: "left", font: "10.5px -apple-system, system-ui, sans-serif" });
     });
     // variants, dim and disk
     const c2 = makeCanvas(block, kinds.length * 7 * 30 + 20, 40);
@@ -674,7 +700,7 @@ function renderCitizens() {
     const html = document.createElement("div");
     html.className = "scroll";
     html.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px";
-    html.innerHTML = kinds.map((kind, k) => citizenSVG(kind, { size: 28, title: CITIZEN_KINDS[kind].label })).join("");
+    html.innerHTML = kinds.map((kind, k) => citizenSVG(kind, { size: 28, title: citizenLabel(kind) })).join("");
     block.appendChild(html);
   }
 }
