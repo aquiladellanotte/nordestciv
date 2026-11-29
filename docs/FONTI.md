@@ -773,3 +773,48 @@ popolato, nessuno senza coordinate; Venezia resta sull'isola del centro storico.
   alla copia QLever. Il servizio ufficiale ha una pausa minima di 60 secondi tra le richieste.
 - Le etichette in tedesco e ladino servono a una fase successiva (ricerca per nome); per ora non le usa niente. 806
   comuni hanno tutte e tre le etichette, 34 italiano e tedesco, 1 italiano e ladino, 1 solo italiano.
+
+## Aggiornamento della Fase 3 (29 novembre 2026)
+
+Dieci fonti in più scaricate tramite `pipeline/core/fetch.py`; impronte e date sono in `web/data/sources.json`.
+
+| Fonte | Modulo | Cosa è stato scaricato | Rispetto alla ricognizione |
+| --- | --- | --- | --- |
+| F09, turismo | `istat_tourism` | 1 zip (17,1 MB); si legge `2_dati_comunali.xlsx`, foglio «Comunali annuali \| Annual data», anno 2025 | Stessa impronta della prova. 695 comuni su 842 hanno la riga; gli altri 147 sono sotto la soglia di riservatezza e restano `null` |
+| Classificazione ATECO | `istat_ateco` | `https://www.istat.it/wp-content/uploads/2022/03/Struttura-ATECO-2007-aggiornamento-2022.xlsx` (116 kB) | **Fonte nuova**, non prevista nella ricognizione: dà i nomi ufficiali dei gruppi ATECO mostrati nei distretti. CC BY 4.0 |
+| F17 e F16, OpenStreetMap | `osm_infrastructure` | 3 risposte Overpass: autostrade (12,1 MB), ferrovie principali (18,8 MB), centrali (0,7 MB) | Ha risposto l'istanza VK Maps; quella principale resta irraggiungibile da qui. Le risposte pesano il doppio della prova perché ora contengono la geometria di ogni tratto |
+| F18, Eurostat | `eurostat_transport` | `avia_paoa` (2,3 MB), `mar_go_aa` (0,6 MB), elenco dei codici dei porti `REP_MAR` | **Chiamate cambiate**, vedi sotto |
+| F13, Wikidata | `wikidata_airports` | 1 interrogazione: aeroporti italiani per codice ICAO (82 kB) | Ha risposto il servizio ufficiale |
+| F13, Wikidata | `wikidata_sites` | 2 interrogazioni: siti UNESCO e componenti (10,7 MB), beni culturali per numero di pagine (0,3 MB) | La prima dal servizio ufficiale; alla seconda il servizio ufficiale ha risposto 429 (troppe richieste) e ha risposto la copia QLever |
+| UN/LOCODE | `unlocode` | `https://raw.githubusercontent.com/datasets/un-locode/main/data/code-list.csv` (7,3 MB) e il suo `datapackage.json` | **Fonte nuova con due riserve**, vedi sotto |
+| F16, riscontro | `jrc_ppdb` | 1 zip (1,3 MB) | Stessa impronta della prova |
+| F14, aree protette | `euap` | 1 file GML (17,4 MB), tutta Italia | Stessa impronta della prova. Il primo tentativo ha ricevuto un 403 dalla rete di distribuzione del Geoportale; il secondo è andato a buon fine |
+| F15, università | `mur_ustat` | 8 pagine HTML: i due elenchi regionali degli atenei e le sei pagine di ateneo | La riserva prevista (il CSV dei dati aperti non risponde da qui). Iscritti 2024/2025 identici alla prova |
+
+Cose emerse:
+
+- **Eurostat, aeroporti.** La chiamata non ha più `startPeriod` e chiede due misure: passeggeri trasportati
+  (`PAS_CRD`, arrivi più partenze) e passeggeri in partenza (`PAS_CRD_DEP`). Serve tutta la serie per applicare una
+  regola a Bolzano: un aeroporto la cui serie si è fermata resta sulla mappa senza passeggeri, con una nota, se ha dati
+  negli ultimi 15 anni. Bolzano (ultimo anno 2012) resta; **Verona-Boscomantico esce**, perché la sua serie è più
+  vecchia.
+- **Eurostat, porti.** La chiamata chiede tutti i porti, non più i due codici scritti a mano: i porti delle due
+  regioni li sceglie una regola (posizione UN/LOCODE dentro un esagono delle due regioni). Risultato: Venezia e
+  Chioggia. **Porto Levante non è nella tabella** dei porti principali e quindi non compare.
+- **UN/LOCODE: versione e licenza.** Il file viene dal progetto «datasets» su GitHub, che ripubblica l'elenco UNECE
+  in CSV. Due riserve: l'indirizzo punta al ramo principale, quindi **non è una versione fissata** (l'impronta nel
+  manifest dice quale file è stato usato); e **la licenza dei dati non è chiara**: il progetto dichiara il pubblico
+  dominio solo per il proprio lavoro e rimanda a UNECE per i dati. Se ne usano solo le coordinate di due porti. Da
+  decidere con Filippo (`STATO.md`).
+- **UNESCO, anno di iscrizione.** In Wikidata l'anno delle Dolomiti è 1998, che non può essere giusto per un sito
+  entrato nell'elenco dopo il 2000. L'elenco ufficiale (`whc.unesco.org`) risponde 403 con una pagina di verifica del
+  browser a ogni indirizzo provato (`/en/list/`, `/en/list/xml/`, `/en/list/xls/`, `/en/syndication`): non è stato
+  aggirato. L'anno resta `null` per tutti e nove i siti e la regola lo dice.
+- **Centrali.** Dentro le due regioni OpenStreetMap ha 534 centrali; 76 hanno la potenza scritta come numero, 43
+  sono da 10 MW in su e finiscono sulla mappa. Il riscontro con JRC (dati 2019, stessa soglia): 76 impianti contro
+  43, di cui 29 coincidono entro 3 km. La differenza sono quasi tutte centrali idroelettriche senza potenza in
+  OpenStreetMap (57 in JRC, 33 sulla mappa).
+- **Università.** Le pagine USTAT dei totali regionali contano gli iscritti per sede del corso, non per ateneo: per
+  la meraviglia si usa il dato della pagina di ateneo, che comprende le sedi distaccate.
+- **Classe ufficiale dei SLL.** La classificazione ISTAT dei sistemi locali per specializzazione era già nel file
+  Situas della Fase 2: ora la mostra il pannello della città, come riscontro del distretto calcolato.

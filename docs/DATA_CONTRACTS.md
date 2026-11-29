@@ -27,7 +27,8 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
 | cities.json, states.json, nation.json, citizens.json, `_comuni` | Adapted (Phase 2): built from the Istat sources; shape unchanged, additions marked **(fork)** |
 | lenses.json | Shape unchanged; land lenses only until Phase 4 |
 | districts.json (optional map-layer file) | Adapted (Phase 3): built from ISTAT ASIA 2024, ATECO 2007 and ISTAT tourism 2025; shape unchanged, additions marked **(fork)**; `government_plaza` and `encampment` dropped, `tourist_district` added |
-| counties.json, resources.json, the other optional map-layer files | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
+| wonders.json, infrastructure.json, resources.json (optional map-layer files) | Adapted (Phase 3): built from Wikidata, EUAP, MUR-USTAT, OpenStreetMap, Eurostat and UN/LOCODE; shape unchanged, additions marked **(fork)**. The `energy` block of states.json is back, from resources.json |
+| counties.json, trade.json | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
 
