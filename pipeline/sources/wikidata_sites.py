@@ -254,8 +254,8 @@ class WikidataSites(Source):
         "UNESCO (proprietà P757), sito o sua componente, con coordinate, numero di versioni linguistiche di "
         "Wikipedia (sitelinks), criteri UNESCO (P2614) e anno di iscrizione (P1435, qualificatore P580). La seconda: "
         "gli edifici, i monumenti, le piazze, i ponti, i musei e gli altri tipi ammessi dalla regola delle meraviglie "
-        "che stanno nella finestra della mappa e hanno almeno " f"{SITELINKS_FLOOR} versioni linguistiche, con le "
-        "loro classi (P31). I numeri di versioni linguistiche cambiano nel tempo: valgono alla data di consultazione.",
+        "che stanno nella finestra della mappa e hanno almeno " f"{SITELINKS_FLOOR} pagine nei progetti Wikimedia "
+        "(sitelinks), con le loro classi (P31). I sitelinks cambiano nel tempo: valgono alla data di consultazione.",
         used_for=["Meraviglie: siti UNESCO", "Meraviglie: beni culturali in ordine di versioni linguistiche"],
     )
 
@@ -274,7 +274,8 @@ class WikidataSites(Source):
                     except ValueError as exc:  # e.g. the official endpoint's 60 s limit: a 200 cut short
                         self.discard(rel)
                         raise ValueError(f"not a complete SPARQL JSON result ({exc})") from exc
-                    print(f"      {rows} rows from {base}")
+                    url = fetch.read_manifest(self.id).get(rel, {}).get("url", "")
+                    print(f"      {rows} rows from {url.split('?', 1)[0]}")  # the endpoint that answered (cache)
                     return
                 except fetch.OfflineError:
                     raise

@@ -851,52 +851,91 @@ Built by `pipeline/build/military.py` from `mirta` (`sources/mirta.py`), `dmdc_p
 
 ### wonders.json (eager)
 
-Built by `pipeline/build/wonders.py` from `nps_boundaries` (`sources/nps.py`), `nps_visits`, `ipeds`, `herd`
-(`sources/nsf_herd.py`) and `nhl_landmarks` (`sources/nrhp_nhl.py`). About 20 kB, 52 wonders.
+**Adapted (Phase 3).** Built by `pipeline/build/wonders.py` from `wikidata_sites` (UNESCO sites and cultural
+properties), `euap` (parks), `mur_ustat` (universities), `wikidata_comuni` (the seat's point) and `istat_boundaries`
+(the municipality at a point). About 25 kB, 40 wonders. Shape of the original; additions marked **(fork)**. Nothing
+is hand-picked: every rule and every wonder is `curated: false` (the original's curated landmark rule is dropped).
 
 ```jsonc
 {
   "version": 1,
-  "vintage": {"parks": "NPS recreation visits 2025", "boundaries": "…", "universities": "NSF HERD FY2025; IPEDS …",
-              "landmarks": "NPS National Register GIS (NHL subset)"},
-  "sources": ["nps_boundaries", "nps_visits", "ipeds", "herd", "nhl_landmarks"],
-  "rules": [{"id": "national_park", "kind": "natural", "kinds": ["natural", "recreation", "coastal", "monument"],
-             "year": 2025, "text": "The 15 lower-48 National Parks …"},
-            {"id": "park_unit", "kind": "natural", "kinds": […same…], "year": 2025, "text": "The 5 most-visited other …"},
-            {"id": "research_university", "kind": "university", "year": 2025, "text": "The 20 universities …"},
-            {"id": "landmark", "kind": "landmark", "curated": true, "text": "Hand-picked by this project …"}],
-  "national": {"park_visits": 323014305, "park_visits_year": 2025, "r1_universities": 187},
-  "wonders": [{"id": "nps-GRSM", "name": "Great Smoky Mountains National Park", "short": "Great Smoky Mountains",
-               "kind": "natural|recreation|coastal|monument|university|landmark",   // must be in its rule's `kinds`
-               "rule": "national_park", "rank": 1,   // rank within its rule
-               "metrics": {…},                    // see below; unknown values are null
-               "x": …, "y": …, "cell": …, "cells": [..] | null,   // cells: hexes a big park covers (protected land)
-               "county": "37173" | null, "cbsa": "…" | null, "state": "NC", "curated": false,
-               "listed_as": "…",                  // landmarks only: the name in the NPS layer
-               "state_note": "…"}]                // optional: why state/county differ from the publisher's (Statue of Liberty → NY)
+  "vintage": {"unesco": "Wikidata, consultato il …", "parks": "EUAP, VI aggiornamento (2010)",
+              "universities": "MUR-USTAT, iscritti a.a. 2024/2025, consultato il …", "landmarks": "Wikidata, …"},
+  "sources": ["wikidata_sites", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"],
+  "rules": [{"id": "unesco", "kind": "landmark", "kinds": ["natural", "landmark"], "year": null,
+             "sources": ["wikidata_sites"],          // (fork) the sources.json ids the rule draws on
+             "text": "I 9 siti del patrimonio mondiale UNESCO …"},   // Italian, quotable in the UI and the Almanac
+            {"id": "park", "kind": "natural", "kinds": ["natural"], "year": 2010, "sources": ["euap"], "text": "…"},
+            {"id": "university", "kind": "university", "kinds": ["university"], "year": null, "sources": ["mur_ustat"], "text": "…"},
+            {"id": "landmark", "kind": "landmark", "kinds": ["landmark"], "year": null, "sources": ["wikidata_sites"], "text": "…"}],
+  "national": {"unesco_sites": 9, "parks_eligible": 16, "universities": 6, "enrolled": 142972 | null,
+               "enrolled_year": "2024/2025"},
+  "wonders": [{"id": "unesco-394", "name": "Venezia e la sua laguna", "short": "…",
+               "kind": "natural|university|landmark",   // must be in its rule's `kinds`
+               "rule": "unesco", "rank": 1,             // rank within its rule
+               "metrics": {…},                          // see below; unknown values are null
+               "x": …, "y": …, "cell": …, "cells": [..] | null,   // cells: parks only, the hexes they cover in the regions
+               "county": "027042" | null,               // municipality code (6 digits) at the point
+               "cbsa": "0525" | null,                   // the city (SLL) whose member municipalities contain `county`
+               "state": "VE",                           // province abbreviation
+               "curated": false,
+               "source": "wikidata_sites"}]             // (fork) the sources.json id of the wonder's figures
 }
 ```
 
-* `metrics` by rule. Parks: `{visits, year, area_km2, unit_type}`; the merged National Mall (`nps-MALL`) adds
-  `visits_of` (the memorial its `visits` come from), `memorials` ({code: visits}) and a `note`: never add the memorial
-  counts together. Universities: `{rd_usd, federal_usd, year, enrollment, enrollment_year, r1, med_school,
-  reported_as?}` (dollars; `enrollment` is IPEDS 12-month unduplicated headcount, which includes online students;
-  `reported_as` names a combined HERD report matched to its lead campus, e.g. Texas A&M with its Health Science Center).
-  Landmarks: NPS sites `{visits, year, unit_type}`, NHLs `{designated, nhl_ref, note?}` (`note` when a value the
-  NHL layer leaves blank was filled in by hand: Wrigley Field's 2020 designation).
-* Park `kind` follows the NPS unit type: National Recreation Areas → `recreation` (Golden Gate, Gateway, Lake Mead),
-  seashores and lakeshores → `coastal` (Gulf Islands), memorials, historic sites and battlefields → `monument`, plus
-  overrides for the National Mall and the Gateway Arch (a National Park, but a monument); everything else `natural`.
-  `rule.kind` stays "natural" for old readers; `rule.kinds` lists what the rule allows. Parks of any of these kinds
-  have `metrics.visits` and may have `cells` (protected land): readers should key on `rule` (national_park,
-  park_unit), not `kind`, for visits and protected land.
-* `rank` is 1-based within the wonder's rule; curated landmarks are ranked alphabetically (not by importance).
-  Recreation visits are counted differently by unit type, so parks are ranked only within their rule (the rule text
-  says so). Wonders are in rule order: national_park, park_unit, research_university, landmark.
-* `state`/`county`: the publisher's filed state wins when the point lands across a border river on the 1:20M county
-  outlines (Gateway Arch → St. Louis city). The curated landmarks never repeat a site a park rule already holds
-  (Hoover Dam was dropped for Golden Spike because Lake Mead NRA is a park-unit wonder). Statue of Liberty: NPS files it under NJ,
-  but Liberty Island is part of New York County, so `state` "NY", `county` "36061" with a `state_note`.
+Ids: `unesco-<UNESCO site number>`, `euap-<EUAP code>`, `univ-<USTAT page slug>`, `wd-<Wikidata item>`. Wonders are
+in rule order (unesco, park, university, landmark); `rank` is 1-based within the rule.
+
+* **Position (all rules).** A point is in the two regions when the hex holding it is land of the regions
+  (`owner >= 0`); a point on a water hex inside the regions' outlines (`_world.admin >= 0`: the lagoon, a lake) moves
+  to the nearest land hex of the regions among its six neighbours (the original snapped offshore sites the same way).
+  `x`, `y` are the projected point, rounded to 0.1 km, when it lies in `cell`, else the centre of `cell`. `county`
+  is the municipality whose 2026 ISTAT outline holds the point (else the hex's), `state` its province, `cbsa` its city.
+* **unesco** (`kind` `natural` when all the site's World Heritage criteria, P2614, are natural ones, vii–x; else
+  `landmark`). One wonder per UNESCO site number (P757 with the component suffix and `bis`/`ter`/`rev` stripped). The
+  site's own item holds the bare id; where several items hold it, an item that is a "comune of Italy" or "part of"
+  another of them is a component (Venezia the city; Verona the city against "centro storico di Verona"), then the
+  lowest item number wins. A site counts when one of its components, or the site's own point, is in the regions.
+  Position: the component in the regions with the most sitelinks (ties: lower item number), else the site's own
+  point. Ranked by UNESCO site number. Name: the site item's Italian label (then German, English), first letter
+  capitalised. `metrics`: `{unesco_id, wikidata (the site item), year (always null: Wikidata's World Heritage
+  designation date, P1435 = Q9259 / P580, is wrong for the Dolomites, and the World Heritage Centre's list on
+  whc.unesco.org answers only a JavaScript challenge, HTTP 403, so no trusted year is available; the rule text says
+  so), criteria: ["i", …], components (items of the site other than its own),
+  components_inside, placed_at (the item the wonder stands on), placed_at_name, label (language of the name)}`.
+  Components with identical coordinates count separately.
+* **park** (`kind` `natural`). EUAP types `PNZ` (national parks) and `PNR` (regional and provincial nature parks).
+  A park has land in the regions when at least 10 % of the hexes whose centre lies in its polygon are land of the
+  regions; `cells` are those land hexes (protected land; holes of the polygon excluded). The `N_PARKS` (10) largest
+  by **decreed** area (`superficie`; the computed polygon area disagrees, e.g. Dolomiti Bellunesi 150 vs 310 km²).
+  A park straddling the regional border (Stelvio) keeps its full decreed area and shows only its hexes in the
+  regions. Position: its hex nearest the mean centre of `cells`. `metrics`: `{area_km2 (decreed), area_km2_polygon,
+  year: 2010, unit_type, euap, hexes (= len(cells)), hexes_outside (covered hexes that are not land of the regions),
+  act (the founding acts)}`.
+* **university** (`kind` `university`). Every university listed on the USTAT regional pages of Veneto and
+  Trentino-Alto Adige, ranked by enrolled students (`iscritti`, the university's own students, branch campuses
+  included). Seat: the municipality named after the last "di" of the official name, matched exactly to the Italian
+  part of an ISTAT name of the regions (no match or two matches: the university is not placed, and the build prints
+  it); position: that municipality's Wikidata point. `metrics`: `{enrolled, women, international, year ("2024/2025"),
+  type ("Statale" | "Non statale"), seat, seat_name, url}`.
+* **landmark** (`kind` `landmark`). Wikidata items with coordinates and at least `SITELINKS_FLOOR` (20) sitelinks,
+  ranked by sitelinks (ties: lower item number), at most `PER_HEX` (2) per hex, until the file holds `TOTAL` (40)
+  wonders. **Admitted types** (an item enters when one of its P31 classes is, or descends by P279 from, one of these):
+  building Q41176, church building Q16970, monastery Q44613, abbey Q160742, palace Q16560, villa Q3950, castle Q23413,
+  fortification Q57821, city walls Q16748868, tower Q12518, theatre building Q24354, amphitheatre Q54831, museum
+  Q33506, monument Q4989906, memorial Q5003624, fountain Q483453, square Q174782, bridge Q12280, canal Q12284,
+  archaeological site Q839954, botanical garden Q167346, garden Q1107656, cemetery Q39614. **Excluded**: a class
+  descending from human settlement Q486972, administrative territorial entity Q56061, mountain Q8502, natural
+  geographic object Q35145263, protected area Q473972, occurrence Q1190554 or work of art Q838948 excludes the item
+  unless that same class also descends from an admitted type (a convent, a naval arsenal); a class descending from
+  business Q4830453, sports venue Q1076486 or university Q3918 always excludes it. Items the unesco rule took (a
+  site's own item, or the component a UNESCO wonder stands on) are left out. `metrics`: `{sitelinks, wikidata, types
+  (Italian names of the admitted types matched), label}`. Sitelinks drift: they hold at the retrieval date.
+* Quotas: all UNESCO sites, `N_PARKS` parks, every university, then cultural properties up to `TOTAL`.
+* `check()`: shape against this section; every rule has a text and `sources` within the file's `sources`; every
+  wonder's `source` is one of its rule's sources and an id of sources.json; ids unique, ranks unique per rule, rule
+  order, cells land of the regions, county/cbsa/state known, `curated` false, at most `PER_HEX` landmark wonders per
+  hex; it lists the UNESCO sites found for a human to compare with the official list.
 
 ### disasters.json (lazy)
 

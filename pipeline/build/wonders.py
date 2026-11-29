@@ -48,6 +48,14 @@ KINDS = {"natural", "recreation", "coastal", "monument", "university", "landmark
 RULE_ORDER = ["unesco", "park", "university", "landmark"]
 RULE_SOURCE = {"unesco": "wikidata_sites", "park": "euap", "university": "mur_ustat", "landmark": "wikidata_sites"}
 
+# The inscription year is left null for every site: Wikidata's World Heritage designation date is wrong for at least
+# one site (Dolomiti: 1998, not its inscription year), and the World Heritage Centre's own list (whc.unesco.org) answered
+# every request on 29 November 2026 with a Cloudflare JavaScript challenge (HTTP 403), so neither the file nor its
+# terms of use could be read.
+UNESCO_YEAR_NOTE = (
+    "L'anno di iscrizione non è indicato: in Wikidata è sbagliato per almeno un sito, e l'elenco ufficiale del "
+    "Centro del patrimonio mondiale non è stato raggiungibile dalla pipeline."
+)
 PLACE_TEXT = (
     "Un luogo conta come dentro le due regioni se l'esagono che contiene il suo punto è terra del Veneto o del "
     "Trentino-Alto Adige; un punto su un esagono d'acqua dentro i confini delle due regioni (laguna, lago) passa "
@@ -197,13 +205,12 @@ def unesco_sites(loc, items: list[dict]) -> tuple[list[dict], set[str]]:
             continue
         name, lang = label((site or rep)["labels"])
         crit = (site or {}).get("criteria") or []
-        years = sorted(int(s[:4]) for s in (site or {}).get("start") or [] if s[:4].isdigit())
         taken |= {rep["item"]} | ({site["item"]} if site else set())
         out.append({
             "id": f"unesco-{key}", "name": name or (site or rep)["item"], "short": name or (site or rep)["item"],
             "kind": "natural" if crit and set(crit) <= NATURAL_CRITERIA else "landmark",
             "rule": "unesco", "rank": None,
-            "metrics": {"unesco_id": key, "wikidata": site["item"] if site else None, "year": years[0] if years else None,
+            "metrics": {"unesco_id": key, "wikidata": site["item"] if site else None, "year": None,  # see UNESCO_YEAR_NOTE
                         "criteria": crit, "components": len(comps), "components_inside": len(inside),
                         "placed_at": rep["item"], "placed_at_name": label(rep["labels"])[0],
                         "label": lang if site else None},
@@ -386,9 +393,10 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
                  "componente nelle due regioni, secondo Wikidata (identificativo UNESCO, proprietà P757). Una sola "
                  "meraviglia per sito: le componenti di un sito seriale (le Dolomiti, le ville palladiane) e i "
                  "doppioni con lo stesso identificativo non si contano due volte. La meraviglia sta sulla componente "
-                 "nelle due regioni con più versioni linguistiche di Wikipedia; se il sito non ha componenti, sul suo "
+                 "nelle due regioni con più pagine nei progetti Wikimedia (sitelinks di Wikidata); se il sito non ha "
+                 "componenti, sul suo "
                  "punto. I siti naturali (soli criteri UNESCO dal vii al x) sono meraviglie naturali, gli altri beni "
-                 "culturali. In ordine di numero UNESCO. " + PLACE_TEXT + " " + NAME_TEXT},
+                 "culturali. In ordine di numero UNESCO. " + UNESCO_YEAR_NOTE + " " + PLACE_TEXT + " " + NAME_TEXT},
         {"id": "park", "kind": "natural", "kinds": ["natural"], "year": EUAP_YEAR, "sources": ["euap"],
          "text": f"I {counts['park']} parchi più estesi tra i {n_eligible_parks} parchi nazionali e parchi naturali "
                  "regionali o provinciali con terra nelle due regioni, secondo l'Elenco ufficiale delle aree protette "
@@ -405,14 +413,16 @@ def rules(counts: dict, floor: int, admitted_names: dict, soft: dict, hard: dict
                  "comune della sede, cioè il comune nominato nella denominazione ufficiale dell'ateneo (coordinate "
                  "del comune in Wikidata)."},
         {"id": "landmark", "kind": "landmark", "kinds": ["landmark"], "year": None, "sources": ["wikidata_sites"],
-         "text": f"I {counts['landmark']} beni culturali con più versioni linguistiche di Wikipedia (sitelinks di "
-                 f"Wikidata), con almeno {floor} versioni, fino ad arrivare a {TOTAL} meraviglie in tutto. Sono "
+         "text": f"I {counts['landmark']} beni culturali con più pagine nei progetti Wikimedia (sitelinks di Wikidata: "
+                 f"le versioni linguistiche di Wikipedia e dei progetti affini), con almeno {floor} pagine, fino ad "
+                 f"arrivare a {TOTAL} meraviglie in tutto. Sono "
                  f"ammessi questi tipi, con i loro sottotipi: {_list(admitted_names.values())}. Restano fuori "
                  f"insediamenti, divisioni amministrative, montagne e altri oggetti geografici naturali, aree "
                  f"protette, eventi e opere d'arte (salvo che la stessa classe sia anche uno dei tipi ammessi: un "
                  f"convento è un edificio anche se Wikidata lo fa discendere dagli insediamenti) e sempre "
-                 f"{_list(hard.values())}. Al più {PER_HEX} per esagono; niente che sia già un sito UNESCO o la "
-                 "componente su cui sta la sua meraviglia. A parità di versioni, l'elemento Wikidata più vecchio. "
+                 "imprese, impianti sportivi e università. Al più {PER_HEX} per esagono; niente che sia già un sito UNESCO o la "
+                 "componente su cui sta la sua meraviglia. A parità di pagine, l'elemento Wikidata più vecchio (numero più "
+                 "basso). "
                  + PLACE_TEXT + " " + NAME_TEXT},
     ]
 

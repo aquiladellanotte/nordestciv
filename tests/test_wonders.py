@@ -74,7 +74,7 @@ class UnescoTest(unittest.TestCase):
         v = by["394"]
         self.assertEqual((v["name"], v["metrics"]["wikidata"], v["metrics"]["placed_at"], v["cell"]),
                          ("Venezia e la sua laguna", "Q11352141", "Q641", 6))
-        self.assertEqual((v["metrics"]["year"], v["kind"]), (1987, "landmark"))
+        self.assertEqual((v["metrics"]["year"], v["kind"]), (None, "landmark"))  # Wikidata's year is not used
         self.assertEqual(by["797"]["metrics"]["wikidata"], "Q3678423")
         self.assertEqual(by["797"]["name"], "Centro storico di Verona")  # capitalised Italian label
         vi = by["712"]
