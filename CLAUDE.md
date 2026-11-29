@@ -113,6 +113,20 @@ Decisi il 29 novembre 2026, dopo la Fase 2:
   dati europea JRC (2019) serve solo da riscontro, al posto del GSE.
 - Siti UNESCO seriali (Fase 3): una meraviglia per sito (le Dolomiti una volta, non nove).
 
+Decisi il 29 novembre 2026, dopo la Fase 3:
+
+- Meraviglie: il tetto di 2 per esagono conta tutte le meraviglie, non solo i beni culturali (UNESCO e università
+  hanno la precedenza); sulla mappa le icone spostate da un esagono di città restano sulla stessa isola.
+- Soprannomi dei distretti: vanno bene come escono dalla regola e dalla tabella di `docs/DISTRETTI.md`.
+- Soglia minima dei distretti: Filippo l'ha lasciata al giudizio di chi lavora («se ha senso»). Applicata: un
+  distretto ha almeno 250 addetti. È una deroga a SPEC §6, che chiede di copiare le soglie dell'originale.
+- Coordinate dei porti: da Wikidata (CC0); UN/LOCODE si toglie.
+- Anno di iscrizione dei siti UNESCO: dall'elenco ufficiale in XML, scaricato da Filippo da `whc.unesco.org` e
+  consegnato a mano il 29 novembre (il sito respinge la pipeline). È l'unica fonte che non passa da un download di
+  `fetch.py`: il manifest la registra come file consegnato, con impronta e data.
+- Anno del turismo: 2025, con l'avvertenza di ISTAT sugli affitti privati.
+- Frane e alluvioni: due lenti distinte (undici lenti in tutto).
+
 ## Note pratiche
 
 - Il mondo (`pipeline build world`) impiega circa 4 minuti: legge l'uso del suolo ai 10 m pieni in Python puro.
