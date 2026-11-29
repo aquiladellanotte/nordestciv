@@ -113,7 +113,7 @@ function plan(sb) {
   bells.push(
     // new lenses
     [cue("lenses", 1, 2.3), 78, 0.45, 1], [cue("lenses", 2, 3.8), 83, 0.42, 1],
-    // map layers appearing (roads, hubs, military, wonders), climbing the D pentatonic
+    // map layers appearing (roads and rail, ports and airports, wonders), climbing the D pentatonic
     [cue("venice", 0, 1.15), 81, 0.5, 1], [cue("venice", 1, 1.85), 83, 0.5, 1],
     [cue("venice", 2, 2.55), 86, 0.5, 1], [cue("venice", 3, 3.25), 88, 0.55, 1.2],
     [cue("venice", 3, 3.25) + 0.11, 93, 0.25, 1.2],
