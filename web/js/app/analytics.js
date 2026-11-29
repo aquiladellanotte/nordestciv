@@ -74,7 +74,9 @@ function mapView(app) {
 }
 
 const urlOf = (pairs) => `${location.origin}/${pairs.length ? "#" + pairs.map(([k, v]) => `${k}=${v}`).join("&") : ""}`;
-const kindOf = (pairs) => (pairs.length ? pairs[pairs.length - 1][0] : "home");
+// The kind of view, as the `view` property of a $pageview: the most specific key of the view.
+const KINDS = { city: "city", state: "province", lens: "lens", advisor: "advisor", view: "cityView", almanac: "almanac", help: "help" };
+const kindOf = (pairs) => (pairs.length ? KINDS[pairs[pairs.length - 1][0]] || "other" : "home");
 
 let started = false;
 

@@ -17,11 +17,11 @@ from test_interface_language import WEB, code_lines, site_files
 
 ANALYTICS = WEB / "js" / "app" / "analytics.js"
 
-# Every localStorage key the site writes, with what it is for (docs/DATA_CONTRACTS.md, "Visit statistics").
+# Every localStorage key the site writes (docs/DATA_CONTRACTS.md, "Visit statistics and what the browser stores").
 LOCAL_STORAGE_KEYS = {
     "nordest.recentLenses",     # the lenses in the dock's quick slots (ui/lenses.js)
     "cityview.legendOpen",      # City View legend folded or open (ext/cityView/index.js)
-    "advisors.explorer.v2",     # the Explorer's level, columns, sort and filters (ext/advisors/views/explorer.js)
+    "advisors.explorer.v2",     # the Explorer's level, columns and scatter axes (ext/advisors/views/explorer.js)
 }
 
 # The options that keep PostHog from storing anything on the device, as they must appear in POSTHOG_CONFIG.

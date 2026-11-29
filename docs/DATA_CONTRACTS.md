@@ -1162,6 +1162,44 @@ A downloaded file has no `delivery`.
   (share images, OG cards) without touching the on-screen cache. `target` is a canvas, OffscreenCanvas or 2D context;
   `opts`: `banners = true`, `overlay = true`, `dpr = 1`, `fit = "contain"|"cover"|"same"`, or an explicit `scale`, `x`, `y`.
 
+## Visit statistics and what the browser stores (fork)
+
+**`app/analytics.js`** (SPEC section 10: visits counted without cookies, so no banner). Settings in one place, at the top
+of the module: `POSTHOG_KEY` (the project's public client key, `phc_…`; empty = off) and `POSTHOG_HOST`
+(`https://eu.i.posthog.com`, PostHog's EU cloud). `main.js` calls `initAnalytics(app)` after the first paint.
+* It does nothing at all, and loads nothing, when `POSTHOG_KEY` is empty, on `localhost` / `127.0.0.1`, or when the
+  browser sends Global Privacy Control or Do Not Track. Otherwise it loads `https://eu-assets.i.posthog.com/static/array.js`
+  (the file the official snippet loads) and starts it with `POSTHOG_CONFIG`: `cookieless_mode: "always"`,
+  `persistence: "memory"`, `disable_persistence: true`, `person_profiles: "never"`, and every automatic capture and
+  extra (autocapture, page views and page leaves, dead and rage clicks, heatmaps, performance, exceptions, session
+  replay, surveys, product tours, conversations, experiments, `/flags`, external scripts) switched off.
+* **What it sends** (and nothing else: `before_send` drops any other event): `$pageview` once per view, with
+  `$current_url` rebuilt from ids only (`/#city=0525`, `/#state=023`, `/#lens=income`, `/#advisor=explorer`,
+  `/#city=0525&view=city`, `/#almanac=Sources`, `/#help=1`; never `at=`, `layers=` or anything typed in the search box)
+  and `view` = `home | city | province | lens | advisor | cityView | almanac | help`. A map view counts once it has
+  stayed for 1 s (pressing L through the lenses is one view); opening the help or an Almanac page counts each time.
+  `contact_click` (the «Contatta Virtualux» button) and `source_click` (the repository link), each with `place` =
+  `help | almanac` and the current view's URL. The referrer is cut to its site (`https://www.linkedin.com`). PostHog
+  adds its standard browser properties (browser, OS, screen size, language, time zone); the distinct id is the
+  constant `$posthog_cookieless`: visitors are counted on PostHog's servers with a daily-salted hash.
+* The links it counts carry `data-track="contact"` (`ui/credits.js`) and `data-track="source"` (`help.footHtml`).
+  `ui/pedia.js` reports each page shown (`onShow`) and `app/help.js` each opening (`onOpen`); `main.js` turns them into
+  the app events `"almanac"` `{page}` and `"help"`.
+* While a key is set, the credits block (help panel and Almanac) ends with `site.analyticsNoteHtml` and the link to
+  Virtualux's privacy policy; without a key the line is not shown.
+* `tests/test_privacy.py` fails if the site's own code sets a cookie, uses sessionStorage or IndexedDB, writes a
+  localStorage key not listed below, or if `POSTHOG_CONFIG` loses one of its no-storage options.
+
+**What the site itself stores** (localStorage only, per browser, never sent anywhere; the page works without it):
+
+| Key | Written by | What for |
+| --- | --- | --- |
+| `nordest.recentLenses` | `ui/lenses.js` | the lenses in the dock's quick slots (the last ones used) |
+| `cityview.legendOpen` | `ext/cityView/index.js` | whether the City View's map legend is open (`"1"`) or folded (`"0"`) |
+| `advisors.explorer.v2` | `ext/advisors/views/explorer.js` | the Explorer's setup: the level (provinces, cities or municipalities), the columns chosen for each level and the two axes of the scatter chart (not the filters) |
+
+No cookie, no sessionStorage, no IndexedDB, no service worker.
+
 ## Browser extension API (window.__app; main.js "extension API", app/api.js)
 
 Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
