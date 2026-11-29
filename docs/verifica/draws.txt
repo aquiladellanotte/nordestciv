@@ -1,0 +1,20 @@
+1 | 1 popolazione città | 0525 | Venezia | population | 611627
+2 | 1 popolazione città | 0403 | Bressanone/Brixen | population | 56458
+3 | 2 resa città | 0514 | Feltre | production | 4281
+4 | 2 resa città | 0502 | Legnago | food | 2988
+5 | 2 resa città | 0510 | Vicenza | science | 13649
+6 | 3 provincia | BL | Belluno | population | 197708
+7 | 3 provincia | VI | Vicenza | population | 854163
+8 | 4 comune | 025003 | Alleghe | productivity | 47214
+9 | 4 comune | 022050 | Cavalese | income | 27679
+10 | 4 comune | 021055 | Nalles/Nals | altitude | 620
+11 | 4 comune | 024008 | Arzignano | density | 752.7
+12 | 4 comune | 025062 | Vallada Agordina | tourism | 5.5
+13 | 5 distretto | 0401 | tourist_district | emp+lq | (4138, 5.69)
+14 | 5 distretto | 0420 | commercial_hub | emp+lq | (3037, 1.36)
+15 | 6 meraviglia | wd-Q52531 | Basilica di Santa Maria della Salute | sitelinks | 46
+16 | 6 meraviglia | wd-Q1763642 | Basilica di San Zeno | sitelinks | 21
+17 | 7 infrastruttura | LIPZ | Aeroporto di Venezia-Marco Polo | passengers | 11836223
+18 | 7 infrastruttura | ITVCE | Venezia | tons | 28488000
+19 | 8 centrale | way/938457830 | Centrale Termoelettrica di Marghera Azotati | value | 236.0
+20 | 9 esagono | 2724 | Sesto/Sexten | pop | 11

@@ -885,3 +885,16 @@ Una fonte in più, per i nomi dei territori sotto la nebbia; impronta e data son
 - **Nomi per la ricerca**: i nomi tedeschi e ladini dei comuni vengono dall'interrogazione Wikidata già scaricata
   (`wikidata_comuni`, etichette `de` e `lld`) e dalle due forme dei nomi bilingui di Situas: nessun download nuovo.
   Molte etichette ladine di Wikidata sono copie del nome tedesco o italiano; dove coincidono si scartano.
+
+## Aggiornamento della Fase 6 (29 novembre 2026)
+
+- **Siti UNESCO da Wikidata, riscaricati.** Dopo la correzione della data delle Dolomiti su Wikidata, il file
+  `unesco.json` di `wikidata_sites` è stato riscaricato il 29 novembre alle 18:32 UTC. Il servizio ufficiale ha
+  risposto 429 (limite di richieste) e ha risposto la copia QLever, che aveva già la correzione. Quello che dice
+  l'aggiornamento della Fase 3 sul servizio che aveva risposto vale per il primo download. È cambiato un solo dato
+  pubblicato: l'anno delle Dolomiti, ora 2009.
+- **Verifica a campione.** Venti numeri estratti a caso sono stati confrontati con i file di `data/raw/` senza usare
+  la pipeline: coincidono tutti (`docs/VERIFICA.md`). Le impronte dei 78 file scaricati coincidono con i manifest.
+- **Valore aggiunto per addetto.** La tavola ISTAT riporta anche un proprio rapporto, calcolato su addetti non
+  arrotondati. La lente divide il valore aggiunto per gli addetti arrotondati all'unità che la tavola pubblica: nei
+  comuni con pochi addetti i due valori possono scostarsi fino al 2% circa (mediana 0,02%).
