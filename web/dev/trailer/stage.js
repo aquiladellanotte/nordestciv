@@ -1,12 +1,12 @@
 // The trailer's "stage": the app's real data and renderer, loaded headlessly (no app shell, no DOM UI), the same way
 // web/dev/gallery.js reuses the art modules. Every frame is drawn by render/snapshot.js renderToCanvas() with the
-// app's own static layers (ext/layers: roads, rail, ports & airports, military, wonders, trade) and, for the city
-// shot, the City View's own map layer (ext/cityView/mapLayer.js) and highlight.
+// app's own static layers (ext/layers: roads, rail, ports & airports, wonders with their protected land) and, for
+// the city shot, the City View's own map layer (ext/cityView/mapLayer.js) and highlight.
 //
 //   loadStage(dataUrl) → stage
 //   stage.render(canvas, view)   view = {x, y (world km), rpx (hex radius in css px), lens (id | null),
-//                                 layers: {roads, rail, hubs, military, wonders, trade} (booleans; default all off),
-//                                 banners = true, resources = true, labels = true (state names),
+//                                 layers: {roads, rail, hubs, wonders} (booleans; default all off),
+//                                 banners = true, resources = true, labels = true (province names),
 //                                 city (id: City View on that metro) = null, cityAnimMs (ms into the City View
 //                                 border animation; default: settled)}
 //   The canvas is laid out at canvas.width / stage.dpr css px: stage.dpr sets how big labels and banners read.
@@ -20,8 +20,10 @@ import { buildModel, placeDistricts } from "../../js/ext/cityView/model.js";
 import { cityDistricts, badgeOf } from "../../js/ext/cityView/districts.js";
 import { createMapLayer } from "../../js/ext/cityView/mapLayer.js";
 import { formatLensTick } from "../../js/ui/lenses.js";
+import { POP } from "../../js/scale.js";
 
-const LAYER_KEYS = ["roads", "rail", "hubs", "military", "wonders", "trade"];
+// This map has no military.json or trade.json (the original's forts and freight routes): ext/layers draws only these.
+const LAYER_KEYS = ["roads", "rail", "hubs", "wonders"];
 
 async function json(base, name) {
   const r = await fetch(`${base}${name}.json`);
@@ -30,17 +32,21 @@ async function json(base, name) {
 }
 
 export async function loadStage(base = "../data/") {
-  const names = ["world", "cities", "nation", "lenses", "sources", "resources", "states", "infrastructure", "military",
-    "wonders", "trade", "districts", "citizens"];
+  const names = ["world", "cities", "nation", "lenses", "sources", "resources", "states", "infrastructure", "wonders",
+    "districts", "citizens", "neighbours"];
   const vals = await Promise.all(names.map((n) => json(base, n)));
   const data = Object.fromEntries(names.map((n, i) => [n, vals[i]]));
+  POP.k = Number(data.nation?.pop_scale) || 1; // as main.js: city art scales with the map's population
   const w = prepareWorld(data.world, data.cities, { resources: data.resources });
+  // the neighbours' names on the fog, as main.js sets them
+  const nb = data.neighbours?.labels;
+  w.neighbours = Array.isArray(nb) ? nb.filter((n) => n && n.name && Number.isFinite(n.x) && Number.isFinite(n.y)) : null;
   const cityById = new Map(data.cities.map((c) => [c.id, c]));
   const lensById = new Map(data.lenses.lenses.map((l) => [l.id, l]));
 
   // Map-art layers, exactly as ext/layers/index.js builds them; `on` is read live at draw time.
   const model = createModel(w);
-  for (const n of ["infrastructure", "military", "wonders", "trade"]) model.setData(n, data[n]);
+  for (const n of ["infrastructure", "wonders"]) model.setData(n, data[n]);
   const on = Object.fromEntries(LAYER_KEYS.map((k) => [k, false]));
   const layers = makeLayers(model, on, { app: null });
 
@@ -74,7 +80,7 @@ export async function loadStage(base = "../data/") {
     const m = buildModel(app, city);
     m.cityList = data.cities;
     m.landColor = cvLayer.landColor;
-    placeDistricts(m, cityDistricts(data.districts, data.military, id));
+    placeDistricts(m, cityDistricts(data.districts, id));
     const highlight = {
       cells: new Set(m.footprint), resources: new Set(m.sites.map((s) => s.index)), dimOthers: true,
       color: `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`,

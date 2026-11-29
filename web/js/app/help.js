@@ -10,7 +10,7 @@ const MOD = isMac ? "⌘" : "Ctrl";
 // The rows live in strings.js (help.rows); "{mod}" in a key is Ctrl or ⌘.
 const ROWS = () => t("help.rows");
 
-export function initHelp() {
+export function initHelp({ onOpen } = {}) {
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
   const card = modal.querySelector(".help-card");
@@ -22,7 +22,7 @@ export function initHelp() {
       <section><h3>${esc(title)}</h3>${rows.map(([keys, what]) => `
         <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${esc(k.replace("{mod}", MOD))}</kbd>`).join("")}</span><span>${esc(what)}</span></div>`).join("")}
       </section>`).join("")}</div>
-    <p class="help-foot">${t("help.footHtml", { zip: t("site.sourceZip") })}</p>
+    <p class="help-foot">${t("help.footHtml", { source: t("site.sourceUrl") })}</p>
     ${creditsHtml()}`;
 
   const close = () => {
@@ -50,6 +50,7 @@ export function initHelp() {
       restore = document.activeElement;
       modal.hidden = false;
       card.querySelector("[data-close]").focus();
+      onOpen?.(); // (fork) for the visit count (app/analytics.js)
     },
     close,
     toggle() { modal.hidden ? this.open() : close(); },

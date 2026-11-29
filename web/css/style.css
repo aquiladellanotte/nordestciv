@@ -465,6 +465,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .vx-credits a:not(.vx-btn):not(.vx-logo) { color: var(--vx-green); }
 #pedia-body .vx-credits a:not(.vx-btn):not(.vx-logo), .help-card .vx-credits a:not(.vx-btn):not(.vx-logo) { color: var(--vx-green); }
 .vx-cta { color: var(--vx-gray); }
+.vx-credits .vx-privacy { margin: 12px 0 0; color: var(--vx-gray); font-size: 12px; }
 .vx-btn {
   display: inline-flex; align-items: center; min-height: 40px; padding: 8px 16px; border-radius: 4px;
   background: var(--vx-green); color: var(--vx-dark) !important; font: 600 14px "Nimbus Sans L", Arial, Helvetica, sans-serif;

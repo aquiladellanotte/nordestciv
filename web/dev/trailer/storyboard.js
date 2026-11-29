@@ -1,17 +1,24 @@
-// The trailer's storyboard: shots, camera moves and the words on screen. Every number shown comes from web/data at
-// render time (see `facts` below); nothing here is hard-coded data.
+// The trailer's storyboard: shots, camera moves and the words on screen. Every number shown is read from web/data at
+// render time (see `gatherFacts` and each shot below); nothing here is hard-coded data. Places are picked by name
+// (cities.json `name`) and lenses by id (lenses.json `id`), so a change in the data changes the numbers, not the story.
 //
-// To re-render with the site's name, edit CONFIG and press Render again.
+// The name, subtitle, address and credit come from web/js/strings.js (`site`), the same texts as the site's. To
+// re-render with other words, edit CONFIG and press Render again.
+import { t } from "../../js/strings.js";
+import { dec, int, compact } from "../../js/format.js";
+
+const creditText = () => t("site.creditHtml", { virtualux: "", usaciv: "" }).replace(/<[^>]*>/g, "");
 export const CONFIG = {
-  title: "The United States",
-  subtitle: "as a strategy game — built from real public data",
-  url: "karpathy.ai/usaciv", // shown big on the end card ("" shows the cta line instead)
-  cta: "Open source · link below", // shown on the end card instead while url is empty ("" hides the line)
+  title: t("site.name"), // «Nord-Est»
+  subtitle: t("site.subtitle"), // «Mappa strategica di Veneto e Trentino-Alto Adige»
+  url: t("site.shortUrl"), // shown big on the end card ("" shows the cta line instead)
+  cta: "", // shown on the end card instead while url is empty ("" hides the line)
+  credit: creditText(), // «Realizzato da Virtualux. Basato su usaciv di Andrej Karpathy (licenza MIT).»
 };
 
 import {
-  titleCard, endCard, caption, chip, lensLegend, cityPanel, caravans, routeGlow, pulseRing, vignette, darken,
-  win, smooth, easeInOut, lerp, clamp01,
+  titleCard, endCard, caption, chip, lensLegend, cityPanel, pulseRing, vignette, darken,
+  win, smooth, lerp, clamp01,
 } from "./overlays.js";
 import { badgeOf, cityDistricts } from "../../js/ext/cityView/districts.js";
 
@@ -19,31 +26,16 @@ export const FPS = 30;
 export const W = 1920, H = 1080;
 const FADE = 0.45; // crossfade between shots, s
 
-// --- number formatting ------------------------------------------------------------------------------------------
-const money = (v) => {
-  if (v >= 1e12) return `$${(v / 1e12).toFixed(2)} trillion`;
-  if (v >= 1e9) return `$${(v / 1e9).toFixed(1)} billion`;
-  return `$${(v / 1e6).toFixed(0)} million`;
-};
-const moneyShort = (v) => (v >= 1e12 ? `$${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `$${(v / 1e9).toFixed(0)}B` : `$${(v / 1e6).toFixed(0)}M`);
-const people = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : `${Math.round(v / 1e3)}K`);
-const peopleShort = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1e3)}K`);
-const int = (v) => Math.round(v).toLocaleString("en-US");
-function oneIn(share) {
-  if (!(share > 0)) return "none";
-  if (share >= 0.3) return `${Math.round(share * 10)} in 10`;
-  return `1 in ${Math.round(1 / share)}`;
-}
+// The places and lenses the story visits (names as in cities.json, ids as in lenses.json).
+const PLACES = { terrainFrom: "Bolzano/Bozen", terrainTo: "Verona", venice: "Venezia", city: "Arzignano", city2: "Belluno" };
+const LENS_IDS = ["income", "tourism", "flood"];
+
+// --- number formatting (Italian, format.js) -----------------------------------------------------------------------
+const money = (v) => `${compact(v)} €`;
+const pctOf = (share) => `${dec(share * 100, 1)}%`;
 const stripParen = (s) => String(s || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
-// Short on-screen names for a few sources (the full titles are in sources.json and the app's Almanac); the year,
-// when the title has one, is read from the title.
-const SHORT = { etopo: "NOAA ETOPO1", nlcd: "USGS NLCD", acs_5yr: "Census ACS 5-year", acs_1yr: "Census ACS 1-year" };
-function srcLabel(s) {
-  if (!s) return "";
-  if (!SHORT[s.id]) return stripParen(s.title);
-  const y = /\b(19|20)\d\d\b/.exec(s.title) || /\b(19|20)\d\d\b/.exec(s.vintage || "");
-  return SHORT[s.id] + (y ? ` ${y[0]}` : "");
-}
+const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+const firstClause = (s) => String(s || "").split(";")[0].trim(); // "Preparazione e concia del cuoio; fabbricazione…" → first part
 
 // --- camera -----------------------------------------------------------------------------------------------------
 /** Interpolate two camera keys: position linearly, zoom geometrically (so a zoom feels even). */
@@ -62,9 +54,9 @@ function camFly(a, b, k, h = 4) {
   const c = camAt(a, b, k);
   return { ...c, rpx: c.rpx / (1 + h * Math.sin(Math.PI * k)) };
 }
-/** Slow-in, mostly constant speed, slow-out: for drifts that should never look parked. */
 /** Quintic smootherstep: an even softer start and stop than smooth(). */
 const smoother = (k) => { k = clamp01(k); return k * k * k * (k * (6 * k - 15) + 10); };
+/** Slow-in, mostly constant speed, slow-out: for drifts that should never look parked. */
 const glide = (k) => 0.35 * clamp01(k) + 0.65 * smooth(k);
 /** Gentle start, peak speed early, then a long settle to rest (quartic ease-out of k^1.3). */
 const easeOutQ = (k) => 1 - (1 - clamp01(k) ** 1.3) ** 4;
@@ -73,9 +65,10 @@ const easeOutQ = (k) => 1 - (1 - clamp01(k) ** 1.3) ** 4;
 function gatherFacts(stage) {
   const { data, w } = stage;
   const g = w.grid;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, hexes = 0;
   for (let i = 0; i < g.size; i++) {
     if (w.raw.owner[i] < 0) continue;
+    hexes++;
     const x = g.cx(i), y = g.cy(i);
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
@@ -84,13 +77,50 @@ function gatherFacts(stage) {
   const css = { w: W / stage.dpr, h: H / stage.dpr };
   const homeRpx = Math.min((css.w * 0.94) / (x1 - x0 + 2 * g.R), (css.h * 0.9) / (y1 - y0 + 2 * g.R)) * g.R;
   const src = new Map(data.sources.map((s) => [s.id, s]));
-  const city = (name) => data.cities.find((c) => c.name === name && c.metro);
-  return { land, homeRpx, src, city, css };
+  const city = (name) => {
+    const c = data.cities.find((c) => c.name === name);
+    if (!c) throw new Error(`storyboard: no city named ${name} in cities.json`);
+    return c;
+  };
+  const byPop = [...data.cities].sort((a, b) => b.population - a.population);
+  return { land, homeRpx, src, city, css, hexes, hexKm: data.world.grid.radius, byPop };
+}
+
+/** The world rectangle ends in a hard edge where the frame is wider than the map (the whole-map views): fade it into
+ *  the dark around it, over `px` output pixels inside each edge that is on screen. */
+function edgeFade(ctx, frame, world, a = 1, px = 200) {
+  if (a <= 0) return;
+  const [x0, y0] = frame.toScreen(0, 0), [x1, y1] = frame.toScreen(world.width, world.height);
+  const dark = (k) => `rgba(6,11,18,${k * a})`;
+  ctx.save();
+  const side = (ax, bx) => { // solid from the frame edge to ax, fading to clear at bx
+    const g = ctx.createLinearGradient(ax, 0, bx, 0);
+    g.addColorStop(0, dark(1)); g.addColorStop(1, dark(0));
+    ctx.fillStyle = g;
+    const lo = Math.min(ax, bx), hi = Math.max(ax, bx);
+    ctx.fillRect(lo, 0, hi - lo, H);
+    ctx.fillStyle = dark(1);
+    if (ax < bx) ctx.fillRect(0, 0, Math.max(0, ax), H); else ctx.fillRect(ax, 0, Math.max(0, W - ax), H);
+  };
+  if (x0 > -px) side(x0, x0 + px);
+  if (x1 < W + px) side(x1, x1 - px);
+  const vert = (ay, by) => {
+    const g = ctx.createLinearGradient(0, ay, 0, by);
+    g.addColorStop(0, dark(1)); g.addColorStop(1, dark(0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, Math.min(ay, by), W, Math.abs(by - ay));
+    ctx.fillStyle = dark(1);
+    if (ay < by) ctx.fillRect(0, 0, W, Math.max(0, ay)); else ctx.fillRect(0, ay, W, Math.max(0, H - ay));
+  };
+  if (y0 > -px) vert(y0, y0 + px);
+  if (y1 < H + px) vert(y1, y1 - px);
+  ctx.restore();
 }
 
 /**
  * Build the shot list. Each shot: {id, t0, t1, render(sec) → [{view, alpha}] (map layers to blend, in order),
  * overlay(ctx, sec, frame)} where sec is the shot's local time and frame = {toScreen(x, y) → output px}.
+ * The shot ids are the ones score.js times the music on.
  */
 export function buildStoryboard(stage, cfg = CONFIG) {
   const { data } = stage;
@@ -98,77 +128,86 @@ export function buildStoryboard(stage, cfg = CONFIG) {
   const { land, homeRpx, src } = F;
   const shots = [];
   const shot = (s) => { shots.push(s); return s; };
-  const WIDE = { banners: false, resources: false, labels: false }; // whole-map look: no banners or state names
+  const WIDE = { banners: false, resources: false, labels: false }; // whole-map look: no banners or province names
 
   // Transitions (`trans` on the incoming shot): "dip" = through dark (only out of the title), "punch" = a quick
   // zoom-through cut between places far apart, "cut" = the camera carries on from the previous shot's last frame
   // (one continuous move across the shot boundary). Times are absolute seconds.
-  const T_ROCK = 3.1, T_NY = 5.8, T_LENS = 9.8, T_IMP = 15.3, T_CITY = 19.9, T_TRADE = 24.6, T_END = 27.4, T_OUT = 30;
+  const T_TERR = 3.2, T_CITIES = 8.2, T_LENS = 13.0, T_VEN = 19.4, T_CITY = 24.6, T_CITY2 = 30.6, T_END = 33.8, T_OUT = 37.4;
 
   // 1. Title over the whole map, slow push-in. The map is already half lit on frame 0. --------------------------
   shot({
-    id: "title", t0: 0, t1: T_ROCK + 0.2,
-    render: (t) => [{ view: { ...camAt({ x: land.cx, y: land.cy, rpx: homeRpx * 0.98 }, { x: land.cx + 40, y: land.cy - 10, rpx: homeRpx * 1.1 }, t / 3.3), ...WIDE } }],
-    overlay(ctx, t) {
+    id: "title", t0: 0, t1: T_TERR + 0.2,
+    render: (t) => [{ view: { ...camAt({ x: land.cx, y: land.cy, rpx: homeRpx * 0.98 }, { x: land.cx + 4, y: land.cy - 2, rpx: homeRpx * 1.1 }, t / 3.4), ...WIDE } }],
+    overlay(ctx, t, frame) {
+      edgeFade(ctx, frame, data.world);
       darken(ctx, W, H, 0.42);
       vignette(ctx, W, H, 0.85);
-      titleCard(ctx, W, H, cfg, win(t, -0.5, T_ROCK + 0.15, 0.9, 0.4), clamp01((t + 0.4) / 1.6));
+      titleCard(ctx, W, H, cfg, win(t, -0.5, T_TERR + 0.15, 0.9, 0.4), clamp01((t + 0.4) / 1.6));
     },
   });
 
-  // 2. Terrain: down the Rockies to the Colorado Plateau (a slow drift and push, ~150-200 px/s). ------------------
-  const etopo = src.get("etopo"), nlcd = src.get("nlcd");
-  const ROCK_T = T_NY - T_ROCK;
+  // 2. Terrain: from the Dolomites above Bolzano down the Adige valley towards Lake Garda and the plain. ----------
+  const dem = src.get("copernicus_dem"), cover = src.get("worldcover");
+  const tFrom = F.city(PLACES.terrainFrom), tTo = F.city(PLACES.terrainTo);
+  const TERR_T = T_CITIES - T_TERR;
   shot({
-    id: "rockies", t0: T_ROCK, trans: "dip", t1: T_NY,
-    render: (t) => [{ view: camAt({ x: 1700, y: 1420, rpx: 30 }, { x: 1520, y: 1560, rpx: 37 }, glide(t / (ROCK_T + 0.2))) }],
+    id: "terrain", t0: T_TERR, trans: "dip", t1: T_CITIES,
+    render: (t) => [{ view: { ...camAt({ x: tFrom.x + 10, y: tFrom.y + 4, rpx: 9 }, { x: tTo.x - 4, y: tTo.y - 40, rpx: 11 }, glide(t / (TERR_T + 0.2))), banners: false } }],
     overlay(ctx, t) {
       caption(ctx, W, H, {
-        kicker: "Terrain",
-        title: "Every hex from real data",
-        sub: "Elevation and land cover paint the map",
-        source: [etopo, nlcd].filter(Boolean).map(srcLabel).join(" · "),
-      }, win(t, 0.45, ROCK_T + 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
+        kicker: "Territorio",
+        title: "Dalle Alpi alla pianura",
+        sub: `${int(F.hexes)} esagoni di ${dec(F.hexKm, 1)} km di raggio, disegnati dai dati`,
+        source: [dem?.vintage, cover?.vintage].filter(Boolean).map(stripParen).join(" · "),
+      }, win(t, 0.45, TERR_T + 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
     },
   });
 
-  // 3. Cities: up the Northeast corridor into New York, which ends on the right third, vertically centred. ----------
-  const ny = F.city("New York");
-  const NY_T = T_LENS - T_NY;
-  const nyEnd = { x: ny.x - 60, y: ny.y + 10, rpx: 62 };
-  // a slow westward drift (km/s) under the whole New York move, so the camera never parks before the pull-out
-  const NY_DRIFT = -24;
-  const nyCam = (t) => { const c = camAt({ x: 4080, y: 1300, rpx: 28 }, nyEnd, smooth(t / NY_T)); return { ...c, x: c.x + NY_DRIFT * (t - NY_T) }; };
+  // 3. Cities: across the plain from Verona to Padova and Venezia, with their banners. ---------------------------
+  const top3 = F.byPop.slice(0, 3);
+  const pv = data.cities.filter((c) => top3.includes(c)).sort((a, b) => a.x - b.x); // west to east
+  const CIT_T = T_LENS - T_CITIES;
+  // the cities sit above the frame's middle, clear of the caption
+  const citA = { x: pv[0].x + 24, y: pv[0].y + 12, rpx: 13 };
+  const citEnd = { x: pv[pv.length - 1].x - 22, y: pv[pv.length - 1].y + 12, rpx: 14 };
+  const CIT_DRIFT = 2.4; // km/s eastward under the whole move, so the camera never parks before the pull-out
+  const citCam = (t) => { const c = camAt(citA, citEnd, smooth(t / CIT_T)); return { ...c, x: c.x + CIT_DRIFT * (t - CIT_T) }; };
+  const popYear = String(data.nation.year);
   shot({
-    id: "cities", t0: T_NY, trans: "punch", t1: T_LENS,
-    render: (t) => [{ view: nyCam(t) }],
+    id: "cities", t0: T_CITIES, trans: "punch", t1: T_LENS,
+    render: (t) => [{ view: citCam(t) }],
     overlay(ctx, t, frame) {
-      const a = win(t, 1.3, NY_T - 0.05, 0.5, 0.4);
-      const [sx, sy] = frame.toScreen(ny.x, ny.y);
-      pulseRing(ctx, sx, sy, frame.cam.scale * stage.R * 1.5 * 2.2, a, t);
+      const a = win(t, 0.9, CIT_T - 0.05, 0.5, 0.4);
+      // each of the three rings lights as the camera reaches its city
+      pv.forEach((c, k) => {
+        const [sx, sy] = frame.toScreen(c.x, c.y);
+        pulseRing(ctx, sx, sy, frame.cam.scale * stage.R * 1.5 * 3.2, a * win(t, 0.6 + k * 1.1, CIT_T, 0.4, 0.4), t);
+      });
       caption(ctx, W, H, {
-        kicker: "Cities",
-        title: ny.name,
-        sub: `${money(ny.gdp)} GDP · ${people(ny.population)} people`,
-        source: `Metro GDP: BEA ${ny.gdp_year} · population: Census ${data.nation.vintage}`,
-      }, a, clamp01((t - 1.3) / 0.6));
+        kicker: "Città",
+        title: `${data.cities.length} città`,
+        sub: top3.map((c) => `${c.name} ${int(c.population)}`).join(" · ") + " residenti",
+        source: `Sistemi locali del lavoro Istat · residenti al 1° gennaio ${popYear}`,
+      }, a, clamp01((t - 0.9) / 0.6));
     },
   });
 
-  // 4. Lenses: pull out of New York to the whole map as the income lens washes in, then two more lenses while the
-  // camera drifts west to east. ------------------------------------------------------------------------------------
-  const LENSES = ["income", "bachelors", "density"].map((id) => stage.lensById.get(id)).filter(Boolean);
+  // 4. Lenses: pull out to the whole map as the income lens washes in, then two more lenses while the camera
+  // drifts. -------------------------------------------------------------------------------------------------------
+  const LENSES = LENS_IDS.map((id) => stage.lensById.get(id)).filter(Boolean);
+  if (LENSES.length !== LENS_IDS.length) throw new Error(`storyboard: missing lens among ${LENS_IDS.join(", ")}`);
   const nLens = data.lenses.lenses.length;
   const lensFmt = stage.formatLensTick;
   const legendOf = (l) => ({ name: l.name, unit: l.unit, icon: l.icon, ramp: l.ramp, lo: lensFmt(l, 0, 0), hi: lensFmt(l, 1, 4) });
-  const LENS_T = T_IMP - T_LENS, ZO = 1.0, LD = (LENS_T - ZO) / LENSES.length, LK = 0.4;
-  const lensA = { x: land.cx - 150, y: land.cy + 20, rpx: homeRpx * 1.04 };
-  const lensB = { x: land.cx + 150, y: land.cy, rpx: homeRpx * 1.14 };
-  // the pull-out starts with New York's drift and hands it over to the zoom
+  const LENS_T = T_VEN - T_LENS, ZO = 1.0, LD = (LENS_T - ZO) / LENSES.length, LK = 0.4;
+  const lensA = { x: land.cx - 6, y: land.cy + 2, rpx: homeRpx * 1.04 };
+  const lensB = { x: land.cx + 6, y: land.cy, rpx: homeRpx * 1.14 };
+  // the pull-out starts with the cities' drift and hands it over to the zoom
   const lensCam = (t) => {
     if (t >= ZO) return camAt(lensA, lensB, clamp01((t - ZO) / (LENS_T - ZO)));
-    const c = camZoom(nyEnd, lensA, smooth(t / ZO));
-    return { ...c, x: c.x + NY_DRIFT * t * (1 - smooth(t / ZO)) };
+    const c = camZoom(citEnd, lensA, smooth(t / ZO));
+    return { ...c, x: c.x + CIT_DRIFT * t * (1 - smooth(t / ZO)) };
   };
   // which lens is up at shot time t, and how far the change to the next one has got (0..1)
   const lensAt = (t) => {
@@ -177,8 +216,14 @@ export function buildStoryboard(stage, cfg = CONFIG) {
     const k = i < LENSES.length - 1 ? smooth((u - (i + 1) * LD + LK) / LK) : 0;
     return { i, k };
   };
+  // the lens's source as sources.json titles it, with the lens's own year when the title does not already say it
+  const lensSource = (l) => {
+    const s = src.get(l.source);
+    const title = s ? s.title : l.source;
+    return `${title}${l.year && !String(title).includes(String(l.year)) ? ` · dati ${l.year}` : ""}`;
+  };
   shot({
-    id: "lenses", t0: T_LENS, trans: "cut", t1: T_IMP,
+    id: "lenses", t0: T_LENS, trans: "cut", t1: T_VEN,
     // musical cues (shot-local seconds, read by score.js): each new lens
     cues: LENSES.map((l, i) => (i === 0 ? 0.1 : ZO + i * LD - LK / 2)),
     render(t) {
@@ -194,46 +239,47 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       if (k > 0) out.push({ view: { ...cam, lens: LENSES[i + 1].id, ...WIDE }, alpha: k });
       return out;
     },
-    overlay(ctx, t) {
+    overlay(ctx, t, frame) {
+      edgeFade(ctx, frame, data.world, smooth(t / ZO));
       vignette(ctx, W, H, 0.5 * smooth(t / ZO)); // carried on (fading) by the next shot
       const { i, k } = lensAt(t);
       const whole = win(t, 0.55, LENS_T - 0.05, 0.4, 0.3);
       lensLegend(ctx, W, H, legendOf(LENSES[i]), whole, k > 0 ? legendOf(LENSES[i + 1]) : null, k);
       const cur = LENSES[k > 0.5 ? i + 1 : i];
-      const s = src.get(cur.source);
       caption(ctx, W, H, {
-        kicker: "Lenses",
-        title: `${nLens} lenses`,
-        sub: "Colour the map by income, degrees, broadband, faith…",
-        source: `${cur.name}: ${s ? srcLabel(s) : cur.source}`,
+        kicker: "Lenti",
+        title: `${nLens} lenti`,
+        sub: "Colorano la mappa per reddito, turismo, rischi naturali…",
+        source: lensSource(cur),
       }, whole, clamp01((t - 0.55) / 0.6));
     },
   });
 
-  // 5. Tile improvements: dive from the whole map into Puget Sound, then the layers come in one by one. -----------
-  const sea = F.city("Seattle");
-  const infra = data.infrastructure, mil = data.military, won = data.wonders;
-  const IMP_T = T_CITY - T_IMP, ZI = 1.0;
+  // 5. Venezia and its lagoon: dive from the whole map, then the map layers come in one by one. ---------------------
+  const ven = F.city(PLACES.venice);
+  const infra = data.infrastructure, won = data.wonders;
+  const unesco = won.wonders.filter((x) => x.rule === "unesco");
+  const vw = won.wonders.find((x) => x.rule === "unesco" && x.cbsa === ven.id) || null; // «Venezia e la sua laguna»
+  const VEN_T = T_CITY - T_VEN, ZI = 1.0;
   const STAGES = [
-    { at: 1.05, on: { roads: true, rail: true }, chip: { icon: "t-road", label: "Interstates & railroads", sub: stripParen(infra.vintage.roads) } },
-    { at: 1.75, on: { hubs: true }, chip: { icon: "d-harbor", label: `U.S.: ${infra.ports.length} ports · ${infra.airports.length} airports`, sub: "Ranked by USACE tonnage and FAA boardings" } },
-    { at: 2.45, on: { military: true }, chip: { icon: "m-army", label: `${int(mil.installations.length)} military sites nationwide`, sub: stripParen(mil.vintage.installations) } },
-    { at: 3.15, on: { wonders: true }, chip: { icon: "w-landmark", label: `${won.wonders.length} wonders nationwide`, sub: "Top parks by visits, R&D universities, landmarks" } },
+    { at: 1.05, on: { roads: true, rail: true }, chip: { icon: "t-road", label: "Autostrade e ferrovie", sub: stripParen(infra.vintage.roads) } },
+    { at: 1.75, on: { hubs: true }, chip: { icon: "d-harbor", label: `${infra.ports.length} porti · ${infra.airports.length} aeroporti`, sub: `Merci e passeggeri: ${stripParen(src.get("eurostat_transport")?.vintage || "Eurostat")}` } },
+    { at: 2.45, on: { wonders: true }, chip: { icon: "w-landmark", label: `${won.wonders.length} meraviglie`, sub: `${unesco.length} siti UNESCO, parchi, università, monumenti` } },
   ];
   const layersAt = (n) => Object.assign({}, ...STAGES.slice(0, n).map((s) => s.on));
-  const pugA = { x: sea.x - 55, y: sea.y + 5, rpx: 62 };
-  const pugB = { x: sea.x - 45, y: sea.y - 5, rpx: 72 };
+  const venA = { x: ven.x - 6, y: ven.y + 1, rpx: 30 };
+  const venB = { x: ven.x - 4, y: ven.y - 1, rpx: 36 };
   const lensV = { x: (lensB.x - lensA.x) / (LENS_T - ZO), y: (lensB.y - lensA.y) / (LENS_T - ZO) }; // the lens drift, km/s
-  const impCam = (t) => {
-    if (t >= ZI) return camAt(pugA, pugB, glide((t - ZI) / (IMP_T - ZI + 0.35)));
-    const c = camZoom(lensB, pugA, smooth(t / ZI)), d = t * (1 - smooth(t / ZI));
+  const venCam = (t) => {
+    if (t >= ZI) return camAt(venA, venB, glide((t - ZI) / (VEN_T - ZI + 0.35)));
+    const c = camZoom(lensB, venA, smooth(t / ZI)), d = t * (1 - smooth(t / ZI));
     return { ...c, x: c.x + lensV.x * d, y: c.y + lensV.y * d };
   };
   shot({
-    id: "improvements", t0: T_IMP, trans: "cut", t1: T_CITY,
+    id: "venice", t0: T_VEN, trans: "cut", t1: T_CITY,
     cues: STAGES.map((s) => s.at + 0.1), // each map layer appearing (score.js rings a bell)
     render(t) {
-      const cam = impCam(t);
+      const cam = venCam(t);
       if (t < ZI) {
         return [
           { view: { ...cam } },
@@ -246,79 +292,94 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       if (n < STAGES.length && t > STAGES[n].at) out.push({ view: { ...cam, layers: layersAt(n + 1) }, alpha: smooth((t - STAGES[n].at) / 0.45) });
       return out;
     },
-    overlay(ctx, t) {
+    overlay(ctx, t, frame) {
+      edgeFade(ctx, frame, data.world, 1 - smooth(t / (ZI * 0.8)));
       vignette(ctx, W, H, 0.5 * (1 - smooth(t / (ZI * 0.8))));
       let y = 70;
       for (const s of STAGES) {
-        const a = win(t, s.at, IMP_T - 0.1, 0.4, 0.3);
+        const a = win(t, s.at, VEN_T - 0.1, 0.4, 0.3);
         if (a > 0) chip(ctx, 80 - (1 - smooth((t - s.at) / 0.4)) * 40, y, s.chip, a, { size: 0.9 });
         y += 86;
+      }
+      if (vw) {
+        const year = vw.metrics?.year;
+        caption(ctx, W, H, {
+          kicker: "Meraviglie",
+          title: vw.name,
+          sub: year ? `Patrimonio dell'umanità UNESCO dal ${year}` : "Patrimonio dell'umanità UNESCO",
+          source: stripParen(won.vintage?.unesco || ""),
+        }, win(t, 3.0, VEN_T - 0.1, 0.45, 0.3), clamp01((t - 3.0) / 0.6));
       }
     },
   });
 
-  // 6. A city screen: fly down the coast to San Jose and open its City View. ------------------------------------
-  const sj = F.city("San Jose");
-  const cv = stage.cityView(sj.id);
+  // 6. A city screen: fly west to Arzignano and open its City View. ------------------------------------------------
+  const cityPanelOf = (c) => {
+    const cit = data.citizens.cities[c.id];
+    const nat = data.citizens.national;
+    const groups = data.citizens.groups.age;
+    const figs = (fig) => groups.flatMap((g) => Array(fig[g.key] || 0).fill(g.key));
+    const badge = badgeOf(data.districts, c.id);
+    const drow = data.districts.cities[c.id];
+    const dists = cityDistricts(data.districts, c.id);
+    const d0 = dists[0];
+    const elder = groups.find((g) => g.key === "elder");
+    const area = data.districts.national?.area || "Italia";
+    const dlist = [];
+    if (d0) {
+      dlist.push({ icon: d0.icon, name: d0.name, line: `${d0.lower_bound ? "≥ " : ""}${dec(d0.lq, 1)}× la quota ${area === "Italia" ? "italiana" : `di ${area}`} di addetti` });
+      if (d0.sub && d0.sub_lq != null) {
+        dlist.push({ icon: d0.icon, name: firstClause(d0.subName), line: `${d0.sub_lower_bound ? "≥ " : ""}${dec(d0.sub_lq, 1)}× la quota ${area === "Italia" ? "italiana" : `di ${area}`} di addetti` });
+      }
+    }
+    return {
+      name: c.name,
+      full: c.full,
+      badge: badge && badge.district ? { label: badge.label, color: badge.color, icon: badge.icon } : null,
+      stats: [
+        [int(c.population), "residenti"],
+        [money(c.gdp), "valore aggiunto"],
+        [int(drow.emp), "addetti"],
+      ],
+      rowsTitle: "Cittadini · età",
+      highlight: elder ? `In evidenza: ${lowerFirst(elder.label)}` : "",
+      rows: [
+        { label: c.name, figs: figs(cit.age.figures), hi: "elder", ratio: pctOf(cit.age.shares.elder) },
+        { label: t("site.name"), figs: figs(nat.age.figures), hi: "elder", ratio: pctOf(nat.age.shares.elder) },
+      ],
+      districtsTitle: "Distretti",
+      districts: dlist,
+      source: `Istat: residenti al 1° gennaio ${popYear} · valore aggiunto ${c.gdp_year} · addetti ${data.districts.vintage}`,
+    };
+  };
+  const ct = F.city(PLACES.city);
+  const cv = stage.cityView(ct.id);
   const bb = cv.model.bbox;
-  const cit = data.citizens.cities[sj.id];
-  const natW = data.citizens.national.workforce;
-  const groups = data.citizens.groups.workforce;
-  const figs = (fig) => groups.flatMap((g) => Array(fig[g.key] || 0).fill(g.key));
-  const spec = (cit.specialists || []).find((s) => s.row === "workforce" && s.ratio > 1) || null;
-  const specLabel = spec ? groups.find((g) => g.key === spec.key)?.label : null;
-  const badge = badgeOf(data.districts, sj.id);
-  const dists = cityDistricts(data.districts, data.military, sj.id).slice(0, 2);
-  // The district's own location quotient: the same number its map plaque shows (≥ when suppressed counties make
-  // it a lower bound), and the leading industry inside it by name.
-  const lqLine = (d) => {
-    if (d.lq == null) return d.subName || "";
-    const lead = d.subName ? ` · led by ${d.subName.charAt(0).toLowerCase()}${d.subName.slice(1)}` : "";
-    return `${d.lower_bound ? "≥" : ""}${d.lq.toFixed(1)}× the U.S. share of jobs${lead}`;
-  };
-  const panel = {
-    name: sj.name,
-    full: sj.full,
-    badge: badge && badge.district ? { label: badge.label, color: badge.color, icon: badge.icon } : null,
-    stats: [[peopleShort(sj.population), "people"], [moneyShort(sj.gdp), `GDP ${sj.gdp_year}`], [`$${int(sj.median_income)}`, "median income"]],
-    highlight: spec ? `Glowing: ${specLabel.toLowerCase()}` : "",
-    rows: [
-      { label: sj.name, figs: figs(cit.workforce.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.share)} workers` : "" },
-      { label: "United States", figs: figs(natW.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.national)} workers` : "" },
-    ],
-    districts: dists.map((d) => ({ icon: d.icon, name: d.name, line: lqLine(d) })),
-    source: `Census ${data.citizens.vintage} · BEA GDP · ${data.districts.vintage}`,
-  };
-  const CITY_T = T_TRADE - T_CITY, FLY = 1.7, CITY_IN = 0.6;
-  // frame: the metro in the left part of the frame (the panel covers the right 45%)
+  const panel = cityPanelOf(ct);
+  const CITY_T = T_CITY2 - T_CITY, FLY = 1.7, CITY_IN = 0.6;
+  // frame: the city in the left part of the frame (the panel covers the right 45%)
   const mapW = (W - 820 - 56) / stage.dpr; // css px of open map on the left
   const fitRpx = Math.min((mapW * 0.8) / (bb.x1 - bb.x0), (F.css.h * 0.7) / (bb.y1 - bb.y0)) * stage.R;
-  const cityCam = (rpx) => {
+  const cityCam = (b, rpx) => {
     const s = rpx / stage.R;
-    const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
     return { x: cx + (F.css.w / 2 - mapW / 2) / s, y: cy + 10 / s, rpx };
   };
-  const sjA = cityCam(fitRpx * 0.95), sjB = cityCam(fitRpx * 1.07);
-  // the flight bows inland (km east at mid-way), so the Cascades and the Sierra fill the frame rather than the ocean
-  const inland = (c, k) => ({ ...c, x: c.x + 330 * Math.sin(Math.PI * k) });
+  const ctA = cityCam(bb, fitRpx * 0.95), ctB = cityCam(bb, fitRpx * 1.07);
   shot({
-    id: "city", t0: T_CITY, trans: "cut", t1: T_TRADE,
+    id: "city", t0: T_CITY, trans: "cut", t1: T_CITY2,
     cues: [FLY - CITY_IN, 1.3], // the city screen opening, the panel coming up
     render(t) {
       // after the flight the camera keeps pushing in, gathering speed into the cut
-      const cam = t < FLY ? inland(camFly(impCam(IMP_T), sjA, smoother(t / FLY), 4), smoother(t / FLY)) : camAt(sjA, sjB, ((u) => 0.5 * u + 0.5 * u * u)(clamp01((t - FLY) / (CITY_T - FLY))));
+      const cam = t < FLY ? camFly(venCam(VEN_T), ctA, smoother(t / FLY), 1.5) : camAt(ctA, ctB, ((u) => 0.5 * u + 0.5 * u * u)(clamp01((t - FLY) / (CITY_T - FLY))));
       const on = smooth((t - (FLY - CITY_IN)) / CITY_IN);
       const cityAnimMs = Math.max(0, t - (FLY - CITY_IN)) * 1000;
-      if (on >= 1) return [{ view: { ...cam, city: sj.id, cityAnimMs } }];
-      // the Puget Sound layers (roads, ports, …) carry over the cut and fade during the climb
-      // (state names stay off during the climb: at mid-height they would fill the frame)
+      if (on >= 1) return [{ view: { ...cam, city: ct.id, cityAnimMs } }];
+      // the Venice layers (roads, ports, …) carry over the cut and fade during the climb
       const out = [{ view: { ...cam, layers: layersAt(STAGES.length) } }];
-      const noNames = smooth(t / 0.35); // the state names fade out over the first frames (no pop at the cut)
-      if (noNames < 1) out.push({ view: { ...cam, labels: false, layers: layersAt(STAGES.length) }, alpha: noNames });
-      else out[0].view.labels = false;
       const plain = smooth((t - 0.1) / 0.6);
-      if (plain > 0) out.push({ view: { ...cam, labels: false }, alpha: plain });
-      if (on > 0) out.push({ view: { ...cam, city: sj.id, cityAnimMs }, alpha: on });
+      if (plain > 0) out.push({ view: { ...cam }, alpha: plain });
+      if (on > 0) out.push({ view: { ...cam, city: ct.id, cityAnimMs }, alpha: on });
       return out;
     },
     overlay(ctx, t) {
@@ -326,60 +387,55 @@ export function buildStoryboard(stage, cfg = CONFIG) {
     },
   });
 
-  // 7. Trade routes: start on the #1 flow (New York ↔ Boston), pull out to all of them. -------------------------------
-  const trade = data.trade;
-  const zone = new Map(trade.zones.map((z) => [z.id, z]));
-  const top = trade.routes[0];
-  const topRt = stage.model.routes.find((r) => r.route === top);
-  const minKm = /at least (\d+)\s*km/.exec(trade.rule)?.[1];
-  const TRADE_T = T_END - T_TRADE;
-  const za = zone.get(top.a), zb = zone.get(top.b);
-  const topMid = topRt ? { x: (topRt.pts[0] + topRt.pts[topRt.pts.length - 2]) / 2, y: (topRt.pts[1] + topRt.pts[topRt.pts.length - 1]) / 2 } : { x: ny.x, y: ny.y };
-  const trA = { x: topMid.x - 40, y: topMid.y + 25, rpx: 30 };
-  const endB = { x: land.cx + 10, y: land.cy + 5, rpx: homeRpx * 0.98 };
-  // one pull-out from the #1 route to the whole map, decelerating all the way through the end card (no stop at the cut)
-  const tradeCam = (t) => {
-    const k = easeOutQ(t / (T_OUT - T_TRADE)), z = camZoom(trA, endB, k), l = camAt(trA, endB, k);
-    return { x: (z.x + l.x) / 2, y: (z.y + l.y) / 2, rpx: z.rpx }; // half anchored on the route, half straight to the centre
+  // 7. A second district city, quickly: Belluno, opened on the map with its type caption. ---------------------------
+  const c2 = F.city(PLACES.city2);
+  const cv2 = stage.cityView(c2.id);
+  const bb2 = cv2.model.bbox;
+  const b2 = badgeOf(data.districts, c2.id);
+  const d2 = cityDistricts(data.districts, c2.id)[0];
+  const lq2 = d2 ? (d2.sub_lq ?? d2.lq) : null;
+  const C2_T = T_END - T_CITY2;
+  const c2A = { x: (bb2.x0 + bb2.x1) / 2, y: (bb2.y0 + bb2.y1) / 2 + 6, rpx: 15 };
+  const endB = { x: land.cx + 2, y: land.cy + 1, rpx: homeRpx * 0.98 };
+  // one pull-out from Belluno to the whole map, decelerating all the way through the end card (no stop at the cut)
+  const outCam = (t) => {
+    const k = easeOutQ(Math.max(0, t - 1.4) / (T_OUT - T_CITY2 - 1.4)), z = camZoom(c2A, endB, k), l = camAt(c2A, endB, k);
+    return { x: (z.x + l.x) / 2, y: (z.y + l.y) / 2, rpx: z.rpx * (1 + 0.04 * clamp01(t / 1.4) * (1 - k)) };
   };
   shot({
-    id: "trade", t0: T_TRADE, trans: "punch", t1: T_END,
+    id: "city2", t0: T_CITY2, trans: "punch", t1: T_END,
     render(t) {
-      const cam = tradeCam(t);
-      return [
-        { view: { ...cam, resources: false } },
-        { view: { ...cam, resources: false, layers: { trade: true } }, alpha: smooth((t - 0.1) / 0.4) },
-        { view: { ...cam, ...WIDE, layers: { trade: true } }, alpha: smooth((t - 0.6) / 0.45) },
-      ];
+      const cam = outCam(t);
+      const anim = t * 1000;
+      const off = smooth((t - 1.9) / 0.8); // the City View lets go as the camera rises
+      const out = [{ view: { ...cam, city: c2.id, cityAnimMs: anim } }];
+      if (off > 0) out.push({ view: { ...cam }, alpha: off });
+      return out;
     },
     overlay(ctx, t, frame) {
-      caravans(ctx, stage.model.routes, frame.toScreen, t, smooth((t - 0.4) / 0.5), 1.3);
-      routeGlow(ctx, topRt, frame.toScreen, t, win(t, 0.25, TRADE_T, 0.4, 0.4), 7);
+      edgeFade(ctx, frame, data.world, smooth((t - 1.4) / 1.2));
+      if (!b2) return;
       caption(ctx, W, H, {
-        kicker: "Trade routes",
-        title: `${trade.routes.length} largest interstate freight flows`,
-        sub: `#1: ${za?.short} ↔ ${zb?.short} (${int(top.dist_km)} km), ${money(top.value_musd * 1e6)} a year`,
-        source: `Between states${minKm ? `, ${minKm} km+ apart` : ""} · Freight Analysis Framework ${trade.vintage}`,
-      }, win(t, 0.45, TRADE_T - 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
+        kicker: "Distretti",
+        title: `${c2.name} · ${b2.label}`,
+        sub: lq2 != null ? `${dec(lq2, 1)}× la quota italiana di addetti` : b2.text,
+        source: `${d2?.subName ? firstClause(d2.subName) : b2.text} · ${data.districts.vintage}`,
+      }, win(t, 0.3, C2_T - 0.05, 0.45, 0.3), clamp01((t - 0.3) / 0.6));
     },
   });
 
-  // 8. End card: the camera keeps settling on the whole map as the trade arcs fade and the card comes up. ---------
-    shot({
+  // 8. End card: the camera keeps settling on the whole map as the card comes up. -----------------------------------
+  shot({
     id: "end", t0: T_END, trans: "cut", t1: T_OUT,
     render(t) {
-      const cam = tradeCam(TRADE_T + t);
-      return [
-        { view: { ...cam, ...WIDE } },
-        // the routes stay faintly lit under the card
-        { view: { ...cam, ...WIDE, layers: { trade: true } }, alpha: 1 - 0.6 * smooth(t / 0.9) },
-      ];
+      const cam = outCam(C2_T + t);
+      return [{ view: { ...cam, ...WIDE } }, { view: { ...cam }, alpha: 1 - smooth(t / 0.6) }];
     },
     overlay(ctx, t, frame) {
-      caravans(ctx, stage.model.routes, frame.toScreen, t + TRADE_T, 1 - 0.7 * smooth(t / 0.7), 1.3);
+      edgeFade(ctx, frame, data.world);
       darken(ctx, W, H, 0.55 * smooth(t / 0.5));
       vignette(ctx, W, H, 0.9 * smooth(t / 0.5));
-      endCard(ctx, W, H, cfg, { facts: `${data.sources.length} public data sources · every number traceable`, fallback: cfg.cta },
+      endCard(ctx, W, H, cfg, { facts: `${data.sources.length} fonti pubbliche · ogni numero risale alla sua fonte`, fallback: cfg.cta, credit: cfg.credit },
         smooth((t - 0.1) / 0.5), clamp01((t - 0.15) / 0.6));
     },
   });

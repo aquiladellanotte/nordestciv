@@ -1,5 +1,6 @@
 // Trailer overlays, drawn in output pixels (1920×1080) on top of the rendered map: title and end cards, captions,
-// chips, the lens legend, the City View panel and the moving caravans on trade routes. Canvas 2D only, using the
+// chips, the lens legend, the City View panel and (unused by this map's storyboard) the original's caravans on trade
+// routes. Canvas 2D only, using the
 // app's own icon and citizen painters.
 import { drawIcon, hasIcon } from "../../js/icons.js";
 import { drawCitizen } from "../../js/render/art/people.js";
@@ -50,16 +51,16 @@ function bottomShade(ctx, W, H, h, a) {
   ctx.fillRect(0, H - h, W, h);
 }
 
-// A small gold star emblem, as on the app's share images.
-function star(ctx, cx, cy, R, r, fill) {
+// The emblem of the app's top bar and share images: a neutral mountain (icons.js "l-altitude") in a gold ring.
+function mountain(ctx, x, y, r, color) {
   ctx.beginPath();
-  for (let k = 0; k < 10; k++) {
-    const a = -Math.PI / 2 + (k * Math.PI) / 5;
-    const rr = k % 2 ? r : R;
-    ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-  }
+  ctx.moveTo(x - r * 0.56, y + r * 0.36);
+  ctx.lineTo(x - r * 0.16, y - r * 0.3);
+  ctx.lineTo(x + r * 0.03, y);
+  ctx.lineTo(x + r * 0.2, y - r * 0.2);
+  ctx.lineTo(x + r * 0.56, y + r * 0.36);
   ctx.closePath();
-  ctx.fillStyle = fill;
+  ctx.fillStyle = color;
   ctx.fill();
 }
 
@@ -69,8 +70,8 @@ function emblem(ctx, x, y, r) {
   const g = ctx.createLinearGradient(x, y - r, x, y + r);
   g.addColorStop(0, "#f1d690"); g.addColorStop(1, "#9c7633");
   ctx.fillStyle = g; ctx.fill();
-  ctx.beginPath(); ctx.arc(x, y, r * 0.84, 0, Math.PI * 2); ctx.fillStyle = "#2a4d8f"; ctx.fill();
-  star(ctx, x, y + r * 0.04, r * 0.5, r * 0.21, "#f8f0d8");
+  ctx.beginPath(); ctx.arc(x, y, r * 0.86, 0, Math.PI * 2); ctx.fillStyle = "#1b2838"; ctx.fill();
+  if (!(hasIcon("l-altitude") && drawIcon(ctx, "l-altitude", x, y, r * 1.05, { medallion: false, shadow: false, color: "#f3e6c4" }))) mountain(ctx, x, y, r, "#f8f0d8");
 }
 
 // An ornamental rule: line – diamond – line.
@@ -164,6 +165,10 @@ export function endCard(ctx, W, H, cfg, lines, alpha, k = 1) {
   if (cta) {
     ctx.globalAlpha = alpha * smooth(k * 2 - 0.4);
     plainText(ctx, cta, W / 2, cy + 290, `600 ${cfg.url ? 54 : 44}px ${SANS}`, "#ffffff", { track: cfg.url ? 1 : 3 });
+  }
+  if (lines.credit) {
+    ctx.globalAlpha = alpha * smooth(k * 2 - 0.7);
+    plainText(ctx, lines.credit, W / 2, cy + 372, `500 30px ${SANS}`, INK_DIM, { track: 0.5 });
   }
   ctx.restore();
 }
@@ -364,12 +369,25 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   let cy = y + 92;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  goldText(ctx, P.name.toUpperCase(), px, cy, 64, { align: "left", track: 0.08 });
-  // badge
+  // badge (right) first, so the name can shrink to the room left beside it
+  let bw = 0;
   if (P.badge) {
     ctx.font = `bold 26px ${SANS}`;
     spacing(ctx, 1.5);
-    const bw = ctx.measureText(P.badge.label.toUpperCase()).width + 74;
+    bw = ctx.measureText(P.badge.label.toUpperCase()).width + 74;
+  }
+  let npx = 64;
+  const room = pw - 88 - (bw ? bw + 24 : 0);
+  for (; npx > 34; npx -= 2) {
+    ctx.font = `bold ${npx}px ${SERIF}`;
+    spacing(ctx, npx * 0.08);
+    if (ctx.measureText(P.name.toUpperCase()).width <= room) break;
+  }
+  spacing(ctx, 0);
+  goldText(ctx, P.name.toUpperCase(), px, cy, npx, { align: "left", track: 0.08 });
+  if (P.badge) {
+    ctx.font = `bold 26px ${SANS}`;
+    spacing(ctx, 1.5);
     const bx = x + pw - 44 - bw, by = cy - 46;
     ctx.beginPath();
     ctx.roundRect(bx, by, bw, 50, 25);
@@ -413,7 +431,7 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   ctx.font = `600 24px ${SANS}`;
   spacing(ctx, 4);
   ctx.fillStyle = GOLD_HI;
-  ctx.fillText("CITIZENS · WORKFORCE", px, cy);
+  ctx.fillText((P.rowsTitle || "Citizens").toUpperCase(), px, cy);
   if (P.highlight) {
     cy += 42;
     ctx.font = `600 30px ${SANS}`;
@@ -467,7 +485,7 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   ctx.font = `600 24px ${SANS}`;
   spacing(ctx, 4);
   ctx.fillStyle = GOLD_HI;
-  ctx.fillText("DISTRICTS", px, cy);
+  ctx.fillText((P.districtsTitle || "Districts").toUpperCase(), px, cy);
   cy += 26;
   P.districts.forEach((d, i) => {
     const a = smooth((tt - 1.2 - i * 0.25) / 0.3);

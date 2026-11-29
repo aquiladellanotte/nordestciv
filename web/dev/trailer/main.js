@@ -271,6 +271,11 @@ async function aacPriming() {
   return (primingCache = p);
 }
 
+/** Whether this browser can encode AAC (Chrome on macOS and Windows can; Chromium on Linux cannot). */
+async function aacSupported() {
+  try { return !!(typeof AudioEncoder !== "undefined" && (await AudioEncoder.isConfigSupported(aacConfig())).supported); } catch { return false; }
+}
+
 /** The score as an MP4 audio track: {track (for muxMp4), stats, wav}. */
 async function makeAudio() {
   say("Composing the score…");
@@ -349,7 +354,11 @@ T.render = async ({ save = false, sound = $("opt-sound").checked } = {}) => {
     });
     if (!description) throw new Error("encoder gave no avcC description");
     const timescale = sb.fps * 1000;
-    const audio = sound ? await makeAudio() : null;
+    // Without an AAC encoder (Chromium on Linux) the MP4 is silent and the status says so: the score can still be
+    // saved as WAV ("Download score (WAV)") and muxed in afterwards (see lancio/LEGGIMI.md).
+    const noAac = sound && !(await aacSupported());
+    T.state.noAac = noAac;
+    const audio = sound && !noAac ? await makeAudio() : null;
     const muxIn = {
       width: W, height: H, timescale, avcC: description, colorSpace,
       samples: samples.map((s) => ({ data: s.data, key: s.key, duration: 1000 })),
@@ -379,7 +388,7 @@ T.render = async ({ save = false, sound = $("opt-sound").checked } = {}) => {
       T.state.saved = true;
     }
     T.state.phase = "done";
-    const snd = audio ? ` + AAC ${audio.stats.lufs} LUFS` : " (silent)";
+    const snd = audio ? ` + AAC ${audio.stats.lufs} LUFS` : noAac ? " (silent: this browser has no AAC encoder; use Download score (WAV))" : " (silent)";
     say(`Done: ${(bytes.length / 1e6).toFixed(1)} MB, ${sb.frames} frames, ${config.codec}${snd}, ${(T.state.ms / 1000).toFixed(0)} s${save ? " · saved to out/" : ""}`);
     $("btn-download").disabled = false;
   } catch (err) {
@@ -403,6 +412,22 @@ $("btn-download").addEventListener("click", () => {
   a.download = "trailer.mp4";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
+$("btn-wav").addEventListener("click", async () => {
+  $("btn-wav").disabled = true;
+  try {
+    say("Composing the score…");
+    await T.audio();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(toWav(T.audioBuffer));
+    a.download = "trailer_audio.wav";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (err) {
+    say(`Score failed: ${err.message}`, true);
+  } finally {
+    $("btn-wav").disabled = false;
+  }
 });
 $("btn-test").addEventListener("click", () => {
   const r = runMp4SelfTest();

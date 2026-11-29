@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Trailer renderer — United States atlas (dev)</title>
+  <title>Trailer renderer — Nord-Est (dev)</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:,">
   <style>
@@ -38,6 +38,7 @@
     <h1>Trailer</h1>
     <button id="btn-render" disabled>Render</button>
     <button id="btn-download" disabled>Download MP4</button>
+    <button id="btn-wav">Download score (WAV)</button>
     <button id="btn-test">Self-test muxer</button>
     <label><input type="checkbox" id="opt-ss" checked> 2× supersampling</label>
     <label><input type="checkbox" id="opt-sound" checked> Sound</label>
@@ -50,10 +51,14 @@
       <span id="time">0.00 s</span>
     </div>
     <div id="status">Loading data…</div>
-    <p class="note">Renders the 30-second announcement trailer frame by frame (1920×1080, 30 fps, H.264) with the app's own
-      renderer and data, entirely in this tab (WebCodecs + a small MP4 writer, no installs). With Sound on, the score
-      (<code>dev/trailer/score.js</code>, synthesised in code and timed to the storyboard) is mixed in as AAC. Rendering is not real time;
-      leave the tab open until it finishes. The title, tagline and URL are set at the top of <code>dev/trailer/storyboard.js</code>.</p>
+    <p class="note">Renders the launch trailer of <b>Nord-Est</b> (about 37 seconds) frame by frame (1920×1080, 30 fps, H.264) with
+      the app's own renderer and data, entirely in this tab (WebCodecs + a small MP4 writer, no installs). With Sound on, the score
+      (<code>dev/trailer/score.js</code>, synthesised in code and timed to the storyboard) is mixed in as AAC: Chrome on macOS or
+      Windows has an AAC encoder; Chromium on Linux does not, and then the MP4 comes out silent (the status says so) and
+      <i>Download score (WAV)</i> saves the music to mux in afterwards. Rendering is not real time; leave the tab open until it
+      finishes, then press <i>Download MP4</i>. The texts, places and lenses are set at the top of
+      <code>dev/trailer/storyboard.js</code>; the name, subtitle, address and credit come from <code>js/strings.js</code> (<code>site</code>).
+      Published at <code>https://nordest.virtualux.it/</code>.</p>
   </main>
   <script type="module" src="trailer/main.js"></script>
 </body>

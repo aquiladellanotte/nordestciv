@@ -50,8 +50,11 @@ const it = {
     contactText: "Anche nella tua azienda i dati sono sparsi tra gestionali, fogli di calcolo e archivi? Virtualux può trasformarli in uno strumento da consultare, come questa mappa. Parliamo del tuo caso.",
     contactButton: "Contatta Virtualux",
     logoAlt: "Virtualux",
-    // The source code bundle that `pipeline package` puts next to the site.
-    sourceZip: "usaciv-source.zip",
+    // The public repository, linked from the help panel (licence: MIT).
+    sourceUrl: "https://github.com/aquiladellanotte/nordestciv",
+    // Visit statistics (app/analytics.js): shown under the credits only while analytics is switched on.
+    privacyUrl: "https://www.virtualux.it/it-it/privacy-policy",
+    analyticsNoteHtml: 'Le visite sono contate senza cookie e senza profilazione. <a href="{privacy}" target="_blank" rel="noopener">Informativa sulla privacy</a>.',
   },
 
   // --- shared bits --------------------------------------------------------------------------------------------------
@@ -253,7 +256,7 @@ const it = {
         [["Esc"], "Chiude aiuto, ricerca e Almanacco, poi il pannello"],
       ]],
     ],
-    footHtml: "Ogni numero viene da dati pubblici: le fonti sono nell'<b>Almanacco</b>. L'indirizzo nella barra del browser riapre sempre questa stessa vista. Codice sorgente: <a href=\"{zip}\" download>{zip}</a> (licenza MIT; si avvia con uv, istruzioni nel README).",
+    footHtml: "Ogni numero viene da dati pubblici: le fonti sono nell'<b>Almanacco</b>. L'indirizzo nella barra del browser riapre sempre questa stessa vista. <a href=\"{source}\" target=\"_blank\" rel=\"noopener\" data-track=\"source\">Codice sorgente su GitHub</a> (licenza MIT).",
   },
 
   // --- city and province quick panels (ui/infoPanel.js, cityPanel.js, statePanel.js) ------------------------------
