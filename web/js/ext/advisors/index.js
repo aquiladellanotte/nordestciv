@@ -38,7 +38,7 @@ const COUNCIL = (() => {
   g[g.length - 1].ids.push(...ADVISORS.filter((a) => !listed.has(a.id)).map((a) => a.id));
   return g;
 })();
-// 460 px, narrower below 1200 px wide so the whole country still fits beside the dock (matches advisors.css).
+// 460 px, narrower below 1200 px wide so the whole map still fits beside the dock (matches advisors.css).
 const dockW = () => (innerWidth >= 1200 ? 460 : Math.round(Math.min(460, Math.max(340, innerWidth * 0.38))));
 
 function injectCss() {
@@ -165,7 +165,7 @@ export function install(app) {
     });
     root.querySelector(".adv-council-btn").setAttribute("aria-pressed", String(!adv));
     teardownView();
-    // Every advisor is national in scope: frame the whole country beside the dock when one opens (or the council
+    // Every advisor covers the whole map: frame both regions beside the dock when one opens (or the council
     // first appears), not when the same advisor is re-shown with new parameters.
     if (current !== framedFor) {
       framedFor = current;

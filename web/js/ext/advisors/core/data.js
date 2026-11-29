@@ -256,7 +256,7 @@ function makeLevel(def) {
 
 // --- fields from files that load on demand ------------------------------------------------------------------------
 // extendData(data, names) loads the named files (districts, citizens) through app.loadData and adds their columns
-// to the levels once per data model. Missing files (null) add nothing. Returns the loaded files by name.
+// to the levels once per data model (values first: a column without values is not offered). Missing files (null) add nothing. Returns the loaded files by name.
 const F4 = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Other", derived: !!o.derived });
 
 export async function extendData(data, names) {
@@ -285,14 +285,6 @@ function extendDistricts(data, d) {
   const src = (d.sources || [])[0] || "istat_asia";
   const rule = d.rule || {};
   const lb = (x) => (x?.lower_bound ? " (at least)" : "");
-  metros.addFields([
-    F4("city_type", "City type", "text", { source: src, group: "Districts", description: `The city's type as its banner shows it, named after its strongest district (${vint}). Blank: no district passes the rule.` }),
-    F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the city qualifies for, strongest first. ${rule.text || ""}` }),
-    F4("n_districts", "Number of districts", "int", { source: src, group: "Districts", description: `How many districts pass the rule (up to ${rule.max_per_city ?? 5}).` }),
-    F4("asia_emp", "Persons employed (ASIA)", "int", { unit: "persons employed, where they work", source: src, group: "Districts", description: `Persons employed in the local units of firms, summed over the member municipalities inside the two regions (${vint}). Counted where they work, unlike the employed residents of the census.` }),
-    F4("top_industry", "Most specialised activity", "text", { source: src, group: "Districts", description: `The ATECO group (three digits) with the highest location quotient among those with at least ${int(rule.min_jobs ?? 1000)} persons employed in the city (${vint}).` }),
-    F4("top_lq", "Its location quotient", "lq", { unit: "× the Italian share", source: src, group: "Districts", description: "Location quotient of the most specialised activity: its share of the city's persons employed ÷ its share of Italy's." }),
-  ]);
   for (const r of metros.rows) {
     const c = d.cities?.[r.key];
     const top = c?.top?.[0];
@@ -305,14 +297,22 @@ function extendDistricts(data, d) {
       top_lq: top?.lq ?? null,
     });
   }
+  metros.addFields([
+    F4("city_type", "City type", "text", { source: src, group: "Districts", description: `The city's type as its banner shows it, named after its strongest district (${vint}). Blank: no district passes the rule.` }),
+    F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the city qualifies for, strongest first. ${rule.text || ""}` }),
+    F4("n_districts", "Number of districts", "int", { source: src, group: "Districts", description: `How many districts pass the rule (up to ${rule.max_per_city ?? 5}).` }),
+    F4("asia_emp", "Persons employed (ASIA)", "int", { unit: "persons employed, where they work", source: src, group: "Districts", description: `Persons employed in the local units of firms, summed over the member municipalities inside the two regions (${vint}). Counted where they work, unlike the employed residents of the census.` }),
+    F4("top_industry", "Most specialised activity", "text", { source: src, group: "Districts", description: `The ATECO group (three digits) with the highest location quotient among those with at least ${int(rule.min_jobs ?? 1000)} persons employed in the city (${vint}).` }),
+    F4("top_lq", "Its location quotient", "lq", { unit: "× the Italian share", source: src, group: "Districts", description: "Location quotient of the most specialised activity: its share of the city's persons employed ÷ its share of Italy's." }),
+  ]);
   if (counties && d.counties) {
-    counties.addFields([
-      F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the municipality qualifies for, strongest first (${vint}). ${rule.county_note || ""}` }),
-    ]);
     for (const r of counties.rows) {
       const c = d.counties[r.key];
       r.v.districts = c ? (c.districts || []).map((x) => cat.get(x[0])?.name || x[0]).join(", ") || null : null;
     }
+    counties.addFields([
+      F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the municipality qualifies for, strongest first (${vint}). ${rule.county_note || ""}` }),
+    ]);
   }
 }
 
@@ -324,14 +324,14 @@ function extendCitizens(data, cz) {
   const vint = cz.vintage || "";
   const src = (cz.sources || [])[0] || "istat_population";
   const label = new Map(Object.entries(cz.groups || {}).flatMap(([row, list]) => list.map((g) => [`${row}.${g.key}`, g.label])));
-  metros.addFields(CZ.map(([row, key, lbl]) => F4(`cz_${key}`, lbl, "pct", {
-    unit: "share of residents", source: src, group: "Age",
-    description: `${label.get(`${row}.${key}`) || lbl}: share of the residents (${vint}), summed over the member municipalities inside the two regions.`,
-  })));
   for (const r of metros.rows) {
     const c = cz.cities?.[r.key];
     for (const [row, key] of CZ) r.v[`cz_${key}`] = c?.[row]?.shares?.[key] ?? null;
   }
+  metros.addFields(CZ.map(([row, key, lbl]) => F4(`cz_${key}`, lbl, "pct", {
+    unit: "share of residents", source: src, group: "Age",
+    description: `${label.get(`${row}.${key}`) || lbl}: share of the residents (${vint}), summed over the member municipalities inside the two regions.`,
+  })));
 }
 
 /** The highlight for a set of rows of one level, with defaults (gold outline, other land dimmed when asked). */

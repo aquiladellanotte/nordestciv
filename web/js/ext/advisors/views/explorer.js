@@ -21,19 +21,12 @@ const DEFAULT_XY = {
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
-  population: "People", gdp_pc: "GDP per person", median_income: "Income", median_rent: "Rent", unemployment: "Unemploy&shy;ment",
-  affordability: "Home ÷ income", rent_burden: "Rent ÷ income", homeownership: "Home&shy;owners", land_km2: "Land area",
-  energy_mw: "Mapped power", foreign_born: "Born abroad", median_age: "Median age", uninsured: "Unin&shy;sured", broadband: "Broad&shy;band",
-  // county lenses, military, industry districts, citizens
-  faith_tradition: "Largest tradition", amenities: "Amen&shy;ities", mhlth: "Mental distress", loneliness: "Lone&shy;liness", disasters: "Disas&shy;ters",
-  veterans_pct: "Veterans share", armed_forces: "Armed forces", armed_forces_pct: "Armed forces share", mil_active: "Active duty",
-  mil_guard_reserve: "Guard & Reserve", mil_civilian: "DoD civilians", def_spending: "Defense $", def_per_resident: "Defense $ per resident",
-  def_pct_gdp: "Defense % of GDP", installations: "Instal&shy;lations", encampment: "Garrison", city_type: "City type", n_districts: "Districts (n)",
-  qcew_jobs: "Jobs (QCEW)", qcew_pay: "Pay (QCEW)", top_industry: "Top industry", top_lq: "Top LQ", cz_median_age: "Median age (1-yr)",
-  cz_degree: "Degree (1-yr)", cz_specialist: "Top citizen", cz_drove_alone: "Drive alone", cz_transit: "Transit", cz_home: "Work from home",
+  population: "People", gdp_pc: "Value added per resident", land_km2: "Area", energy_mw: "Mapped power",
   // (fork) this map's long column labels, with break points so the header fits a ~60 px column
   productivity: "€ per ad&shy;detto", manufacturing: "Quota mani&shy;fattura", old_age: "Vec&shy;chiaia",
   income: "Reddito medio", growth: "Cre&shy;scita",
+  // districts.json and citizens.json columns (loaded when the Explorer opens)
+  city_type: "City type", n_districts: "Districts (n)", asia_emp: "Persons employed", top_industry: "Top activity", top_lq: "Top LQ",
 };
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", "contains", "≠"] };
 
@@ -44,9 +37,9 @@ const save = (s) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } ca
 
 export async function mount(ctx) {
   const { app, data, el, link } = ctx;
-  // Columns from the optional files (garrisons and defense $, industry districts, citizen mixes): loaded on demand,
-  // only when the Explorer opens, and added to the levels once.
-  await extendData(data, ["military", "districts", "citizens"]);
+  // Columns from the optional files (industry districts, residents by age): loaded on demand, only when the Explorer
+  // opens, and added to the levels once.
+  await extendData(data, ["districts", "citizens"]);
   const avail = ["states", "metros", "counties"].filter((k) => data.levels[k]);
   const saved = load() || {};
   const st = {
@@ -178,7 +171,7 @@ export async function mount(ctx) {
     ops.setAttribute("aria-label", "Comparison");
     const valIn = document.createElement("input");
     valIn.type = "text";
-    valIn.placeholder = "e.g. 1M, 25%, TX";
+    valIn.placeholder = "e.g. 10k, 25%, VI";
     valIn.setAttribute("aria-label", "Value");
     const add = document.createElement("button");
     add.type = "button";
@@ -207,8 +200,9 @@ export async function mount(ctx) {
     // quick presets
     const presets = document.createElement("span");
     presets.className = "adv-presets";
-    // population presets sized for this map: municipalities from 10 and 50 thousand, cities and provinces from 100 and 500 thousand
-    const P = (st.level === "counties" ? [5e4, 1e4] : [5e5, 1e5]).map((v) => ["population", "≥", v, `${compact(v)}+ people`]);
+    // population presets sized for this map: municipalities of 10 and 50 thousand (147 and 7 of 842), cities of 20 and
+    // 100 thousand (42 and 19 of 52); none for the nine provinces
+    const P = ({ counties: [1e4, 5e4], metros: [2e4, 1e5] }[st.level] || []).map((v) => ["population", "≥", v, `${compact(v)}+ people`]);
     presets.innerHTML = P.map((p, i) => `<button type="button" class="adv-mini" data-preset="${i}">${esc(p[3])}</button>`).join("");
     presets.addEventListener("click", (e) => {
       const i = e.target.closest("[data-preset]")?.dataset.preset;
@@ -360,12 +354,10 @@ export async function mount(ctx) {
     fieldInfo.innerHTML = [fx, fy, fs, fc].filter((f, i, a) => f && a.indexOf(f) === i).map((f) => `<p><b>${esc(f.label)}</b>${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ""}: ${esc(f.description || "")}</p>`).join("");
     const srcIds = [fx, fy, fs, fc].filter(Boolean).map((f) => f.source).filter(Boolean);
     // Sources of the columns shown, and only the caveats that hold for this level (from the data, no fixed US list).
-    const approx = [fx, fy, fs, fc].some((f) => f && / ≈$/.test(f.label));
     srcEl.innerHTML = sourcesHtml(data, [...srcIds, L().field("population")?.source].filter(Boolean), [
-      ...(approx ? ["Columns marked ≈ are population-weighted means of county values: a fair guide, not the true median of the area."] : []),
       ...(st.level !== "counties" && data.app.data.counties?.aggregates ? ["City and province columns from the municipality table are sums of numerators and denominators over the member municipalities, not means of ratios."] : []),
       `${esc(data.vintage)}; ${esc(data.countyVintage)}.`,
-      ...(st.level === "counties" && data.countiesOffMap ? [`${int(data.countiesOffMap)} small counties are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
+      ...(st.level === "counties" && data.countiesOffMap ? [`${int(data.countiesOffMap)} small municipalities are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
     ]);
   }
 

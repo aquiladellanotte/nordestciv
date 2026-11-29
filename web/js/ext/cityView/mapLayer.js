@@ -1,6 +1,6 @@
-// City View map layer: the metro's glowing border (world space) and, in screen space, the per-hex "tile yields"
-// (estimated residents + dominant land use), labels for the metro's resource sites and the district plaques (the
-// metro's real districts from districts.json, at schematic positions: see model.js placeDistricts). The border sits under the banners; the marks draw over the faded neighbour banners but under the open
+// City View map layer: the city's glowing border (world space) and, in screen space, the per-hex "tile yields"
+// (residents + dominant land use, on inhabited hexes only), labels for the city's resource sites and the district
+// plaques (the city's real districts from districts.json, at schematic positions: see model.js placeDistricts). The border sits under the banners; the marks draw over the faded neighbour banners but under the open
 // city's own (see drawMarks). Share images get both (snapshot: true).
 import { dec } from "../../format.js";
 import { drawIcon, hasIcon } from "../../icons.js";
@@ -61,7 +61,7 @@ function hexScreen(ctx, sx, sy, r) {
   ctx.closePath();
 }
 
-// A district without an icon in the set (the Encampment): a small tent on a disc in its colour.
+// A district without an icon in the set: a small tent on a disc in its colour.
 function tentMark(ctx, x, y, r) {
   const k = r * 0.5;
   ctx.beginPath();
@@ -255,7 +255,9 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
     if (Rpx >= 18) {
       const full = Rpx >= 30;
       const phone = cam.w <= 700;
-      let tiles = m.tiles.filter((t) => !t.isCity);
+      // Uninhabited hexes (mountains, lagoon, lakes: residents 0) get no pill at all: a land-use glyph alone reads as
+      // noise, and the terrain art already shows the cover.
+      let tiles = m.tiles.filter((t) => !t.isCity && t.residents > 0);
       if (phone) tiles = [...tiles].sort((a, b) => (b.residents || 0) - (a.residents || 0)).slice(0, 5);
       const taken = [];
       for (const t of tiles) {

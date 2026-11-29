@@ -382,21 +382,3 @@ body.adv-tip-on #tooltip { display: none !important; }
 }
 .adv-council-h + .adv-council { padding-top: 6px; padding-bottom: 4px; }
 .adv-card .adv-emblem { flex: none; }
-
-.adv-detail:empty { display: none; }
-.adv-card-detail {
-  margin: 10px 0 2px; padding: 4px 10px 8px; border-radius: 5px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--adv) 12%, rgba(0,0,0,.25)), rgba(0,0,0,.15));
-  border: 1px solid color-mix(in srgb, var(--adv) 45%, rgba(201,164,92,.3));
-}
-.adv-card-detail .adv-tiles { padding: 4px 0 8px; }
-.adv-card-detail .adv-h4 { color: var(--gold-bright); font-family: var(--serif); font-size: 13px; letter-spacing: .04em; text-transform: none; font-weight: normal; }
-.adv-chiplist { display: flex; flex-wrap: wrap; gap: 4px; }
-.adv-chiplist .adv-mini b { color: var(--ink); font-weight: 600; margin-left: 3px; }
-.adv-chiplist .adv-mini:disabled { opacity: .5; cursor: default; }
-.adv-callout.adv-caveat { margin: 4px 0 8px; border-left-color: #e8a07a; background: rgba(232,160,122,.09); }
-.adv-rule { font-style: italic; }
-.adv-olist { margin: 2px 0 6px; padding-left: 20px; font-size: 12px; }
-.adv-olist li { margin: 2px 0; }
-.adv-olist b { font-weight: 600; color: var(--ink); }
-.adv-cols-chart svg { height: 110px; }

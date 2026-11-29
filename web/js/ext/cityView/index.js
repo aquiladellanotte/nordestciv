@@ -1,11 +1,11 @@
-// City View: a Civ-style city screen as an app mode ("city").
+// City View («Vista città»): a strategy-map city screen as an app mode ("city"). Texts: strings.js `cityView`.
 //
 //   * Clicking a city on the map opens it directly; the quick city panel (search, reports, state lists) gets an
-//     "Open City View" button. Esc or the ✕ leaves it and flies back to the camera from before.
+//     «Apri la Vista città» button. Esc or the ✕ leaves it and flies back to the camera from before.
 //   * URL: #city=<id>&view=city round-trips (the "view" hash key); Back leaves the view.
-//   * Map: the metro footprint is outlined in its state colour with a glow, the rest is dimmed; each hex shows
-//     estimated residents and its main land use; the metro's resource sites are labelled; its real districts
-//     (districts.json, BLS QCEW, plus military.json's Encampment) stand on nearby hexes at schematic positions.
+//   * Map: the city's footprint (its municipalities' hexes) is outlined in its province colour with a glow, the rest
+//     is dimmed; each inhabited hex shows its residents and main land use; the city's resource sites are labelled;
+//     its real districts (districts.json, ISTAT ASIA) stand on nearby hexes at schematic positions.
 //   * Screen: a right-hand dock (a bottom sheet on phones), see screen.js.
 //   * Banners: zoomed in, the banners that show their yield row also carry the city-type badge (districts.json),
 //     handed to render/banners.js as app.state.cityBadges; districts.json loads the first time the map is zoomed in
@@ -17,6 +17,7 @@ import { createBannerFocus } from "./bannerFocus.js";
 import { render, goToSection } from "./screen.js";
 import { icon } from "../../ui/icon.js";
 import { esc } from "../../format.js";
+import { t } from "../../strings.js";
 
 const MODE = "city";
 const CSS_HREF = new URL("../../../css/cityview.css", import.meta.url).href;
@@ -48,7 +49,7 @@ export async function install(app) {
   const origCityPanel = app.panels.city;
   let lastCtx = null;
 
-  // --- the quick panel: keep it, add an "Open City View" button -------------------------------------------------
+  // --- the quick panel: keep it, add an «Apri la Vista città» button ------------------------------------------------
   function addOpenButton(city) {
     const panel = app.panels.element;
     const head = panel?.querySelector(".cp-head");
@@ -56,15 +57,15 @@ export async function install(app) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "cv-open";
-    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>Open City View</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = `Open ${city.name} in the City View: its metro on the map, citizens, economy, workforce, resources and peers`;
+    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>${esc(t("cityView.open"))}</span><span class="cv-open-go" aria-hidden="true">›</span>`;
+    b.title = t("cityView.openTitle", { name: city.name });
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
   }
 
-  // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
-  // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
+  // The quick panel's sector list (persons employed by ATECO section) is not the City View's Districts (the groups
+  // in which the city is specialised against Italy). A line under it says so and opens the Districts tab.
   function addDistrictsLink(panel, city) {
     // The quick panel marks its sections with data-section (ui/infoPanel.js showPanel); the jobs list is "jobs".
     const sec = panel.querySelector('.cp-section[data-section="jobs"]');
@@ -74,7 +75,7 @@ export async function install(app) {
       if (!dd || !sec.isConnected || sec.querySelector(".cv-plink")) return;
       const p = document.createElement("p");
       p.className = "cv-plink";
-      p.innerHTML = `The metro's specialised districts are in the City View. <button type="button">Districts ›</button>`;
+      p.innerHTML = `${esc(t("cityView.districtsLink"))} <button type="button">${esc(t("cityView.districtsLinkButton"))}</button>`;
       p.querySelector("button").onclick = () => openCityView(city, { section: "districts" });
       sec.appendChild(p);
       // The city type and ISTAT's own class of the SLL as a cross-check (SPEC section 6), under the panel's head.
@@ -134,7 +135,7 @@ export async function install(app) {
     cv.pinned = -1;
     layer.focus(-1);
 
-    cv.dock = app.ui.dock("right", { width: dockWidth(), label: `City View: ${city.name}` });
+    cv.dock = app.ui.dock("right", { width: dockWidth(), label: t("cityView.dockAria", { name: city.name }) });
     if (!same) {
       render(cv.dock, m, {
         onClose: () => leave(true),
@@ -167,7 +168,7 @@ export async function install(app) {
     app.setHighlight(cv.highlight);
     updateLegend(m);
     // After the caller's own camera move (main.js selectCity(…, {fly: true}) flies to the city right after
-    // calling the panel), so the metro framing wins.
+    // calling the panel), so the city's framing wins.
     if (fit) queueMicrotask(() => { if (cv.model === m) fitMetro(m); });
     app.hash.update();
     app.requestDraw();
@@ -223,15 +224,15 @@ export async function install(app) {
     }
     const col = `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`;
     const n = m.footprint.length;
-    cv.legend.setAttribute("aria-label", `${m.city.name} metro on the map`);
+    cv.legend.setAttribute("aria-label", t("cityView.legend.aria", { name: m.city.name }));
     cv.legend.innerHTML = `
-      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${n} hex${n === 1 ? "" : "es"}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="Map key">i</button></div>
-      <div class="cv-ml-sch" data-dist>${icon("layers", "▦", { size: 11 })}District positions are schematic</div>
+      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${esc(t("common.hexes", { n }))}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${esc(t("cityView.legend.key"))}">i</button></div>
+      <div class="cv-ml-sch" data-dist>${icon("layers", "▦", { size: 11 })}${esc(t("cityView.legend.schematic"))}</div>
       <div class="cv-ml-body" id="cv-ml-body">
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>residents per hex <small>(${m.residentsCounted ? "census 2021" : "density × area"})</small></div>
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>main land use</div>
-        <div class="cv-ml-r" data-dist><span class="cv-ml-hex" aria-hidden="true"></span>districts: real specialisations <small>(BLS QCEW)</small></div>
-        <p class="cv-ml-n" data-dist>The districts are real (industries with a high share of the metro's jobs), but their positions are schematic: they are not where the jobs are.</p>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>${esc(t("cityView.legend.residents"))} <small>(${esc(t(m.residentsCounted ? "cityView.legend.residentsCensus" : "cityView.legend.residentsEstimate"))})</small></div>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>${esc(t("cityView.legend.land"))}</div>
+        <div class="cv-ml-r" data-dist><span class="cv-ml-hex" aria-hidden="true"></span>${esc(t("cityView.legend.districts"))} <small>(${esc(t("cityView.legend.districtsSource"))})</small></div>
+        <p class="cv-ml-n" data-dist>${esc(t("cityView.legend.districtsNote"))}</p>
       </div>`;
     // The district lines only once districts.json is known to exist (it loads with the City View).
     const distKnown = (dd) => cv.legend.querySelectorAll("[data-dist]").forEach((e) => (e.hidden = !dd));
@@ -245,7 +246,7 @@ export async function install(app) {
     const b = cv.legend.querySelector(".cv-ml-i");
     if (b) {
       b.setAttribute("aria-expanded", open ? "true" : "false");
-      b.setAttribute("aria-label", open ? "Hide the map key" : "Show the map key");
+      b.setAttribute("aria-label", t(open ? "cityView.legend.hide" : "cityView.legend.show"));
     }
   }
 
@@ -295,9 +296,9 @@ export async function install(app) {
     cv.timer = 0;
   }
 
-  // The hover tooltip says "Click to open the city"; inside the City View that is wrong for the open city (it is
-  // already open: the line goes) and for its neighbours (a click switches the view). The tooltip belongs to the
-  // core, so this rewrites its line after the core has drawn it.
+  // The hover tooltip says «Clicca per aprire la città» (strings.js tooltip.openCity); inside the City View that is
+  // wrong for the open city (it is already open: the line goes) and for its neighbours (a click switches the view).
+  // The tooltip belongs to the core, so this rewrites its line after the core has drawn it.
   let hoverCity = null;
   app.on("hover", (h) => { hoverCity = h?.city || null; });
   const tipObserver = new MutationObserver(() => {
@@ -305,13 +306,13 @@ export async function install(app) {
     const tip = document.getElementById("tooltip");
     if (!tip) return;
     for (const s of tip.querySelectorAll("span.muted")) {
-      if (s.textContent !== "Click to open the city") continue;
+      if (s.textContent !== t("tooltip.openCity")) continue;
       if (hoverCity === cv.city) {
         const br = s.previousSibling;
         if (br && br.nodeName === "BR") br.remove();
         s.remove();
       } else {
-        s.textContent = "Click to open its City View";
+        s.textContent = t("cityView.tipSwitch");
       }
     }
   });
@@ -457,7 +458,7 @@ export async function install(app) {
   addEventListener("resize", () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
-      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: `City View: ${cv.city?.name || ""}` });
+      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: t("cityView.dockAria", { name: cv.city?.name || "" }) });
     }, 150);
   });
 

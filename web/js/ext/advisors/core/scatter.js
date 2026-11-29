@@ -6,7 +6,7 @@
 //   x / y: {label, fmt(v), log, domain?}            axes (non-positive values are dropped on a log axis)
 //   size: {label, fmt, max = 13, min = 2} | null    radius ∝ √s
 //   color: (c, point) → css | null                  default: gold
-//   refLines: [{k, label}]                          lines y = k·x (e.g. affordability ratios)
+//   refLines: [{k, label}]                          lines y = k·x (e.g. a fixed ratio)
 //   refX / refY: [{v, label}]                       vertical / horizontal reference lines
 //   labels: [key]                                   points to label with their name
 //   height = 300, ariaLabel
