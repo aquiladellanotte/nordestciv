@@ -27,7 +27,7 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
 | cities.json, states.json, nation.json, citizens.json, `_comuni` | Adapted (Phase 2): built from the Istat sources; shape unchanged, additions marked **(fork)** |
 | lenses.json | Shape unchanged; land lenses only until Phase 4 |
 | districts.json (optional map-layer file) | Adapted (Phase 3): built from ISTAT ASIA 2024, ATECO 2007 and ISTAT tourism 2025; shape unchanged, additions marked **(fork)**; `government_plaza` and `encampment` dropped, `tourist_district` added |
-| wonders.json, infrastructure.json, resources.json (optional map-layer files) | Adapted (Phase 3): built from Wikidata, EUAP, MUR-USTAT, OpenStreetMap, Eurostat and UN/LOCODE; shape unchanged, additions marked **(fork)**. The `energy` block of states.json is back, from resources.json |
+| wonders.json, infrastructure.json, resources.json (optional map-layer files) | Adapted (Phase 3): built from Wikidata, EUAP, MUR-USTAT, OpenStreetMap, Eurostat and UNESCO's official list; shape unchanged, additions marked **(fork)**. The `energy` block of states.json is back, from resources.json |
 | counties.json, trade.json | Not built yet: the text below is the original's, kept as the shape to follow. `military.json` and `disasters.json` will not be built (out of scope) |
 
 ## Pipeline conventions
@@ -865,24 +865,27 @@ Built by `pipeline/build/military.py` from `mirta` (`sources/mirta.py`), `dmdc_p
 ### wonders.json (eager)
 
 **Adapted (Phase 3).** Built by `pipeline/build/wonders.py` from `wikidata_sites` (UNESCO sites and cultural
-properties), `euap` (parks), `mur_ustat` (universities), `wikidata_comuni` (the seat's point) and `istat_boundaries`
+properties), `unesco_whc` (the official World Heritage List: year of inscription, cross-check), `euap` (parks), `mur_ustat` (universities), `wikidata_comuni` (the seat's point) and `istat_boundaries`
 (the municipality at a point). About 25 kB, 40 wonders. Shape of the original; additions marked **(fork)**. Nothing
 is hand-picked: every rule and every wonder is `curated: false` (the original's curated landmark rule is dropped).
 
 ```jsonc
 {
   "version": 1,
-  "vintage": {"unesco": "Wikidata, consultato il …", "parks": "EUAP, VI aggiornamento (2010)",
+  "vintage": {"unesco": "Wikidata, consultato il …", "unesco_list": "UNESCO World Heritage Centre, …",
+              "parks": "EUAP, VI aggiornamento (2010)",
               "universities": "MUR-USTAT, iscritti a.a. 2024/2025, consultato il …", "landmarks": "Wikidata, …"},
-  "sources": ["wikidata_sites", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"],
+  "sources": ["wikidata_sites", "unesco_whc", "euap", "mur_ustat", "wikidata_comuni", "istat_boundaries"],
   "rules": [{"id": "unesco", "kind": "landmark", "kinds": ["natural", "landmark"], "year": null,
-             "sources": ["wikidata_sites"],          // (fork) the sources.json ids the rule draws on
+             "sources": ["wikidata_sites", "unesco_whc"],   // (fork) the sources.json ids the rule draws on
              "text": "I 9 siti del patrimonio mondiale UNESCO …"},   // Italian, quotable in the UI and the Almanac
             {"id": "park", "kind": "natural", "kinds": ["natural"], "year": 2010, "sources": ["euap"], "text": "…"},
             {"id": "university", "kind": "university", "kinds": ["university"], "year": null, "sources": ["mur_ustat"], "text": "…"},
             {"id": "landmark", "kind": "landmark", "kinds": ["landmark"], "year": null, "sources": ["wikidata_sites"], "text": "…"}],
   "national": {"unesco_sites": 9, "parks_eligible": 16, "universities": 6, "enrolled": 142972 | null,
                "enrolled_year": "2024/2025"},
+  "unesco_check": {"official_in_regions": ["394", …], "found": ["394", …],   // (fork) see the unesco bullet
+                   "only_official": [], "only_wikidata": []},
   "wonders": [{"id": "unesco-394", "name": "Venezia e la sua laguna", "short": "…",
                "kind": "natural|university|landmark",   // must be in its rule's `kinds`
                "rule": "unesco", "rank": 1,             // rank within its rule
@@ -911,12 +914,15 @@ in rule order (unesco, park, university, landmark); `rank` is 1-based within the
   lowest item number wins. A site counts when one of its components, or the site's own point, is in the regions.
   Position: the component in the regions with the most sitelinks (ties: lower item number), else the site's own
   point. Ranked by UNESCO site number. Name: the site item's Italian label (then German, English), first letter
-  capitalised. `metrics`: `{unesco_id, wikidata (the site item), year (always null: Wikidata's World Heritage
-  designation date, P1435 = Q9259 / P580, is wrong for the Dolomites, and the World Heritage Centre's list on
-  whc.unesco.org answers only a JavaScript challenge, HTTP 403, so no trusted year is available; the rule text says
-  so), criteria: ["i", …], components (items of the site other than its own),
+  capitalised. `metrics`: `{unesco_id, wikidata (the site item), year (`date_inscribed` of the official World
+  Heritage List, `unesco_whc`, joined by site number; null for a site the list lacks), year_wikidata (earliest start
+  time of the site item's World Heritage designation, P1435 = Q9259 / P580, or null: kept as evidence, never shown as
+  the year; it is wrong for the Dolomites), criteria: ["i", …], components (items of the site other than its own),
   components_inside, placed_at (the item the wonder stands on), placed_at_name, label (language of the name)}`.
-  Components with identical coordinates count separately.
+  Components with identical coordinates count separately. `unesco_check` **(fork)**: the sites of the official list
+  with at least one point (`geolocations/poi`, or the site's own latitude/longitude) in the regions by the position
+  rule above, against the site numbers found through Wikidata, and both differences. It is reported by `check()`,
+  never used to change the result.
 * **park** (`kind` `natural`). EUAP types `PNZ` (national parks) and `PNR` (regional and provincial nature parks).
   A park has land in the regions when at least 10 % of the hexes whose centre lies in its polygon are land of the
   regions; `cells` are those land hexes (protected land; holes of the polygon excluded). The `N_PARKS` (10) largest
@@ -932,8 +938,11 @@ in rule order (unesco, park, university, landmark); `rank` is 1-based within the
   it); position: that municipality's Wikidata point. `metrics`: `{enrolled, women, international, year ("2024/2025"),
   type ("Statale" | "Non statale"), seat, seat_name, url}`.
 * **landmark** (`kind` `landmark`). Wikidata items with coordinates and at least `SITELINKS_FLOOR` (20) sitelinks,
-  ranked by sitelinks (ties: lower item number), at most `PER_HEX` (2) per hex, until the file holds `TOTAL` (40)
-  wonders. **Admitted types** (an item enters when one of its P31 classes is, or descends by P279 from, one of these):
+  ranked by sitelinks (ties: lower item number), until the file holds `TOTAL` (40) wonders. **Cap per hex**
+  (decided by Filippo, 29 November 2026): a cultural property enters only a hex that holds fewer than `PER_HEX` (2)
+  wonders so far, counting every rule; UNESCO sites, parks and universities are placed first and never dropped (the
+  Venice hex holds three), an item that does not fit is skipped and the list goes on; the floor is never lowered (the
+  build says so if it stops the list before the quota). **Admitted types** (an item enters when one of its P31 classes is, or descends by P279 from, one of these):
   building Q41176, church building Q16970, monastery Q44613, abbey Q160742, palace Q16560, villa Q3950, castle Q23413,
   fortification Q57821, city walls Q16748868, tower Q12518, theatre building Q24354, amphitheatre Q54831, museum
   Q33506, monument Q4989906, memorial Q5003624, fountain Q483453, square Q174782, bridge Q12280, canal Q12284,
@@ -947,8 +956,10 @@ in rule order (unesco, park, university, landmark); `rank` is 1-based within the
 * Quotas: all UNESCO sites, `N_PARKS` parks, every university, then cultural properties up to `TOTAL`.
 * `check()`: shape against this section; every rule has a text and `sources` within the file's `sources`; every
   wonder's `source` is one of its rule's sources and an id of sources.json; ids unique, ranks unique per rule, rule
-  order, cells land of the regions, county/cbsa/state known, `curated` false, at most `PER_HEX` landmark wonders per
-  hex; it lists the UNESCO sites found for a human to compare with the official list.
+  order, cells land of the regions, county/cbsa/state known, `curated` false, every landmark wonder on a hex that
+  held fewer than `PER_HEX` wonders of any rule before it in file order (hexes over the cap through rules 1-3 are a
+  NOTE); NOTEs list the UNESCO sites found, the sites whose Wikidata year differs from the official list's, and the
+  `unesco_check` comparison.
 
 ### disasters.json (lazy)
 
