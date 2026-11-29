@@ -135,7 +135,23 @@ Decisi il 29 novembre 2026, dopo la Fase 4:
 - La storia del ramo con gli anni presi dall'elenco UNESCO non si riscrive.
 - Reddito medio dichiarato: diviso per tutti i contribuenti, come nella scheda della fonte.
 - Densità: la mappa usa la terra dell'esagono, la tabella la superficie ufficiale del comune; entrambe dichiarate.
-- Anno delle Dolomiti: ancora da decidere (Filippo ha chiesto chiarimenti).
+- Anno delle Dolomiti: Filippo ha corretto la data su Wikidata; riscaricata la fonte, ora l'anno (2009) arriva da
+  Wikidata e coincide con l'elenco ufficiale. L'interruttore `PUBLISH_UNESCO_YEAR` resta spento.
+
+Decisi il 29 novembre 2026, per la Fase 5:
+
+- Indirizzo del sito: `nordest.virtualux.it` (sottodominio ancora da creare).
+- Invito al contatto: il modulo di contatto di Virtualux, `https://www.virtualux.it/it-it#contatti`, con link
+  tracciato.
+- Tedesco: non nella versione 1.
+- File unico di stringhe: sì.
+- Consiglieri: restano Economia, Persone, Territorio, Energia e l'Explorer; gli altri si tolgono.
+- Etichette dei vicini sulla nebbia: sì. Residenti nella vista città: nascosti dove sono zero.
+- «GDP» diventa «valore aggiunto» (per esteso: «valore aggiunto delle imprese di industria e servizi»).
+- Crediti: linee guida del marchio Virtualux e il testo «Realizzato da Virtualux. Basato su usaciv di Andrej
+  Karpathy (licenza MIT)».
+- Hosting e statistiche: Filippo pensa a Vercel e PostHog; si decide in Fase 6.
+- Lente sui gruppi linguistici dell'Alto Adige: non prima della versione 1.1.
 
 ## Note pratiche
 
@@ -150,7 +166,7 @@ Decisi il 29 novembre 2026, dopo la Fase 4:
 - Distretti: regole, soglie e tabella settore → soprannome in `docs/DISTRETTI.md`; costanti in testa a
   `pipeline/build/districts.py`. Le prove di plausibilità di SPEC §6 sono righe di `pipeline check`.
 - Meraviglie: quote e tetto per esagono in testa a `pipeline/build/wonders.py`. L'anno di iscrizione UNESCO è `null`
-  di proposito solo dove Wikidata e l'elenco ufficiale non coincidono (oggi le Dolomiti).
+  di proposito solo dove Wikidata e l'elenco ufficiale non coincidono (oggi nessun sito).
 - Wikidata: il servizio ufficiale limita le richieste (429); la pipeline passa alla copia QLever e lo registra.
 - `whc.unesco.org`: i suoi dati non si ripubblicano (condizioni d'uso). Niente che venga da `unesco_whc` entra in `web/data/`.
 - Prove nel browser: Playwright è già installato; le viste si aprono con l'indirizzo (`#at=x,y,zoom`, `#city=0525`,
