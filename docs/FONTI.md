@@ -744,3 +744,28 @@ Cose emerse:
   settore mancante vale zero.
 - **Griglia di popolazione**: il 99,5% dei residenti delle celle dentro i confini finisce su esagoni di terra delle
   due regioni; il resto sta su esagoni rimasti acqua (per esempio Murano).
+
+## Aggiornamento del 29 novembre 2026: coordinate dei comuni da Wikidata
+
+Deciso con Filippo: il banner di ogni città sta nel centro storico del comune centrale, preso dalle coordinate del
+comune in Wikidata, non più sull'esagono più popolato (Venezia cadeva su Mestre). Modulo `wikidata_comuni` (F13).
+
+| | |
+| --- | --- |
+| Cosa | Una sola interrogazione SPARQL: per ogni elemento con codice Istat (P635) delle province 021–029, l'elemento, il codice, le coordinate (P625, solo i valori di rango migliore), se è istanza di «comune d'Italia» (Q747074) e le etichette in italiano, tedesco e ladino (`lld`) |
+| Servizio che ha risposto | Copia QLever, `https://qlever.dev/api/wikidata`: 0,5 MB in circa 1 secondo, il 29/11/2026 alle 08:28 UTC |
+| Servizio ufficiale | `https://query.wikidata.org/sparql`, chiamato una volta: dopo 60 secondi ha mandato una risposta 200 troncata da un errore Java (il suo limite di tempo per interrogazione). La prima versione dell'interrogazione chiedeva tutti i comuni d'Italia, senza filtro sul codice; il file troncato è stato scartato |
+| Esito | **842 comuni su 842 con coordinate**; nessun comune senza elemento |
+| Licenza | CC0. Nell'Almanacco: «Wikidata (CC0), consultato il 29 novembre 2026» |
+
+- **Regola per i doppioni**: se più elementi hanno lo stesso codice vince l'istanza di «comune d'Italia», poi il numero
+  di elemento più basso; se l'elemento ha più coordinate di rango migliore vince la coppia (longitudine, latitudine)
+  più bassa. Nelle due regioni c'è **un solo caso**: il codice 027029 (Portogruaro) sta anche su un secondo elemento
+  (Q21192478, non un comune); vince Q47143. Nessun elemento ha più coordinate.
+- **Precisione**: 34 comuni su 842 hanno coordinate a due decimali o meno (fino a circa 500 m di arrotondamento); tra
+  i comuni centrali delle città sono Vicenza, Adria e Borgo Valsugana.
+- Ora l'interrogazione filtra i codici delle due regioni, per stare nel limite di tempo del servizio ufficiale; la
+  pipeline controlla che ogni risposta sia un risultato SPARQL completo prima di tenerla, altrimenti la scarta e passa
+  alla copia QLever. Il servizio ufficiale ha una pausa minima di 60 secondi tra le richieste.
+- Le etichette in tedesco e ladino servono a una fase successiva (ricerca per nome); per ora non le usa niente. 806
+  comuni hanno tutte e tre le etichette, 34 italiano e tedesco, 1 italiano e ladino, 1 solo italiano.

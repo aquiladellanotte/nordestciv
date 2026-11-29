@@ -6,10 +6,14 @@ Ported from the original (metro areas placed at their principal city). Here:
   figures add up only its member municipalities inside the regions (SPEC section 5, rule 1); members outside are
   listed in `members_outside`. Municipalities of the regions whose SLL is centred outside get no city (rule 2): they
   are listed in nation.json `outside_sll`, with their population, so that the people of the map add up.
-* Name: the ISTAT name of the central municipality (bilingual where there is one). Position: the hex with the most
-  census residents (`_world.pop`) among the hexes assigned to the central municipality, or, if it owns none, among
-  the hexes where one of its sample points falls; unique per city (bigger cities choose first, a taken hex passes to
-  the next candidate, then to the nearest free land hex within 2 rings, as the original's `free_cell`).
+* Name: the ISTAT name of the central municipality (bilingual where there is one). Position (decided on 29 November
+  2026): the land hex of the regions that holds the central municipality's Wikidata coordinates (`wikidata_comuni`,
+  usually the historic centre), or, if that point is on water, on land outside the regions or off the grid, the
+  nearest land hex of the central municipality's province; `x`, `y` are the projected point itself. A central
+  municipality without Wikidata coordinates falls back to the earlier rule: the hex with the most census residents
+  (`_world.pop`) among the hexes assigned to it, or, if it owns none, among the hexes where one of its sample points
+  falls (`position_source` says which rule placed the banner). Unique per city: bigger cities choose first, a taken
+  hex passes to the next candidate, then to the nearest free land hex within 2 rings, as the original's `free_cell`.
 * Figures from the `_comuni` interim (all on the 2026 codes): population and its series, yields and jobs (see
   yields.py), value added as Gold. `pop_scale` (SPEC section 5, rule 4) lets the three most populous cities reach
   the frontend's largest city-art tier.
@@ -24,22 +28,28 @@ import math
 from fractions import Fraction
 from pathlib import Path
 
+from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 from .yields import JOBS_NOTE, YIELD_KEYS, economy, industry_labels, yield_table
 
-REQUIRES = ["_world", "_comuni", "situas", "istat_population", "istat_sbs"]
+REQUIRES = ["_world", "_comuni", "situas", "istat_population", "istat_sbs", "wikidata_comuni"]
 PRODUCES = ["cities.json", "nation.json"]
 
 CITY_ART_TOP = 5_000_000  # population of the largest city-art tier ("megalopolis") in web/js/render/art/city.js
 POP_SCALE_RANK = 3  # the three most populous cities reach that tier (SPEC section 5, rule 4)
 POSITION_RULE = (
-    "Il banner di ogni città sta sull'esagono con più residenti (griglia di popolazione del censimento 2021) tra gli "
-    "esagoni assegnati al comune centrale del sistema locale del lavoro; se il comune centrale non ha esagoni propri, "
-    "tra quelli in cui cade uno dei suoi punti di campionamento. Le città più popolose scelgono per prime: se "
-    "l'esagono è già preso si passa al successivo per residenti, poi all'esagono libero di terra più vicino entro due "
-    "anelli. x e y sono il centro dell'esagono."
+    "Il banner di ogni città sta nel centro del comune centrale del sistema locale del lavoro, cioè nel punto che "
+    "Wikidata dà come coordinate del comune (di solito il centro storico): sull'esagono di terra delle due regioni che "
+    "contiene quel punto; se il punto cade in acqua, su terra fuori dalle due regioni o fuori dalla mappa, "
+    "sull'esagono di terra più vicino della provincia del comune centrale. x e y sono la posizione del punto. Se il "
+    "comune centrale non ha coordinate in Wikidata, il banner sta sull'esagono con più residenti (griglia di "
+    "popolazione del censimento 2021) tra quelli assegnati al comune centrale, o, se non ne ha, tra quelli in cui cade "
+    "uno dei suoi punti di campionamento; x e y sono allora il centro dell'esagono, e il campo position_source lo "
+    "dice. Le città più popolose scelgono per prime: se l'esagono è già preso si passa al successivo candidato, poi "
+    "all'esagono libero di terra più vicino entro due anelli."
 )
+NEAREST_RINGS = 10  # ring search radius for a point on water (about 26 km); beyond it every cell is scanned
 
 
 def ring_search(grid: HexGrid, start: int, max_rings: int):
@@ -85,18 +95,51 @@ def candidate_cells(world: dict, k: int) -> tuple[list[int], str]:
     return own, how
 
 
-def place(world: dict, grid: HexGrid, centres: list[tuple[str, int, int]]) -> dict[str, tuple[int, str]]:
-    """{city id: (cell, how)} for centres [(city id, municipality index, province index)] in choosing order."""
+def nearest_in_province(grid: HexGrid, owner, x: float, y: float, state: int, max_rings=NEAREST_RINGS) -> int | None:
+    """The land cell of province `state` (owner == state) whose centre is nearest to (x, y): among the cells within
+    `max_rings` of the cell containing the point, or among all cells if there is none there or the point is off the
+    grid. Ties: the lower cell index. None if the province has no land cell."""
+    def best(cells):
+        return min(((math.hypot(cx - x, cy - y), c) for c in cells if owner[c] == state
+                    for cx, cy in [grid.center(*grid.col_row(c))]), default=None)
+
+    start = grid.cell_at(x, y)
+    found = best(c for _, c in ring_search(grid, start, max_rings)) if start >= 0 else None
+    if found is None:
+        found = best(range(grid.size))
+    return found[1] if found else None
+
+
+def point_cell(grid: HexGrid, owner, x: float, y: float, state: int) -> tuple[int | None, str]:
+    """(cell, how) for a banner at map point (x, y): the land cell of the regions that contains it ("wikidata"),
+    else the nearest land cell of province `state` ("wikidata+nearest")."""
+    cell = grid.cell_at(x, y)
+    if cell >= 0 and owner[cell] >= 0:
+        return cell, "wikidata"
+    return nearest_in_province(grid, owner, x, y, state), "wikidata+nearest"
+
+
+def place(world: dict, grid: HexGrid, centres: list[tuple]) -> dict[str, tuple[int, str]]:
+    """{city id: (cell, how)} for centres [(city id, municipality index, province index, point)] in choosing order.
+
+    `point` is the central municipality's (x, y) in map km, or None: then the residents rule (candidate_cells)
+    applies. `how` starts with "wikidata", "own" or "samples"; "+next", "+moved", "+shared" tell what uniqueness did.
+    """
     owner = world["owner"]
     taken: set[int] = set()
     out = {}
-    for cid, k, state in centres:
-        cands, how = candidate_cells(world, k)
+    for cid, k, state, *rest in centres:
+        point = rest[0] if rest else None
+        if point is not None:
+            cell, how = point_cell(grid, owner, *point, state)
+            cands = [cell] if cell is not None else []
+        else:
+            cands, how = candidate_cells(world, k)
         if not cands:
             raise ValueError(f"city {cid}: its central municipality (index {k}) has no hex and no sample point")
         cell = next((c for c in cands if c not in taken), None)
         if cell is None:
-            x, y = grid.center(*grid.col_row(cands[0]))
+            x, y = point if point is not None else grid.center(*grid.col_row(cands[0]))
             cell = free_cell(grid, owner, taken, cands[0], x, y, state)
             how += "+moved"
             if cell is None:
@@ -106,6 +149,15 @@ def place(world: dict, grid: HexGrid, centres: list[tuple[str, int, int]]) -> di
         taken.add(cell)
         out[cid] = (cell, how)
     return out
+
+
+def banner_position(grid: HexGrid, cell: int, point) -> tuple[float, float, str]:
+    """(x, y, position_source): the central municipality's projected Wikidata point, or, without one, the centre
+    of the banner cell (the residents rule)."""
+    if point is not None:
+        return point[0], point[1], "wikidata"
+    x, y = grid.center(*grid.col_row(cell))
+    return x, y, "residents"
 
 
 FOOTPRINT_MAJORITY = 4  # of a cell's 7 county samples
@@ -193,10 +245,12 @@ def build() -> None:
     situas = load_interim("situas")
     pop_payload = load_interim_payload("istat_population")
     sbs_payload = load_interim_payload("istat_sbs")
+    wd = load_interim("wikidata_comuni")["comuni"]
     comuni, years = cm["comuni"], cm["years"]
     if "pop" not in world:
         raise ValueError("_world has no `pop` (residents per hex): rebuild the world")
     grid = HexGrid(**world["grid"])
+    proj = MapProjection(**world["projection"])
     state_index = {code: i for i, code in enumerate(world["states"])}
     county_index = {code: i for i, code in enumerate(world["counties"])}
     abbr_of = {c["province"]: c["abbr"] for c in comuni.values()}
@@ -235,13 +289,16 @@ def build() -> None:
         )
     cities.sort(key=lambda c: (-c["population"], c["id"]))
 
-    placed = place(world, grid, [(c["id"], county_index[c["centre"]], state_index[c["centre"][:3]]) for c in cities])
+    points = {c["id"]: proj(wd[c["centre"]]["lon"], wd[c["centre"]]["lat"]) if c["centre"] in wd else None
+              for c in cities}
+    placed = place(world, grid, [(c["id"], county_index[c["centre"]], state_index[c["centre"][:3]], points[c["id"]])
+                                 for c in cities])
     unusual = {}
     for c in cities:
         cell, how = placed[c["id"]]
-        x, y = grid.center(*grid.col_row(cell))
+        x, y, c["position_source"] = banner_position(grid, cell, points[c["id"]])  # position_source: (fork)
         c["x"], c["y"], c["cell"] = round(x, 1), round(y, 1), cell
-        if how != "own":
+        if how != "wikidata":
             unusual.setdefault(how, []).append(c["name"])
 
     feet = footprints(world, {c["id"]: c["counties"] for c in cities})
@@ -319,9 +376,35 @@ def _n(v: float) -> str:
     return f"{v:,.0f}".replace(",", ".")
 
 
+POSITION_SOURCES = {"wikidata", "residents"}
+VENICE = "027042"  # Venezia: the case that decided the Wikidata rule (its most populated hex is in Mestre)
+VENICE_MIN_WATER = 4  # of the banner hex's 6 neighbours: a hex of the lagoon's historic centre
+
+
+def _venice_check(cities: list[dict], world: dict) -> list[tuple[str, str]]:
+    """The banner of the city centred on Venezia is not on the old rule's hex (most residents among the
+    municipality's own hexes, from world.json `pop` and `county`) but on a hex mostly ringed by water."""
+    city = next((c for c in cities if c.get("centre") == VENICE), None)
+    codes = [m.get("geoid") for m in world.get("counties", [])]
+    if city is None or VENICE not in codes or "pop" not in world:
+        return [("NOTE", f"no city centred on {VENICE} (or world.json without pop/county): Venice banner not checked")]
+    grid, owner, k = HexGrid(**world["grid"]), world["owner"], codes.index(VENICE)
+    own = [i for i, c in enumerate(world["county"]) if c == k and owner[i] >= 0]
+    if not own or not isinstance(city.get("cell"), int):
+        return [("FAIL", f"{city.get('name')}: no hex of municipality {VENICE} or no banner cell")]
+    old = max(own, key=lambda i: (world["pop"][i], -i))
+    nb = grid.neighbours(city["cell"])
+    water = sum(owner[n] == -1 for n in nb)
+    ok = city["cell"] != old and water >= VENICE_MIN_WATER
+    return [("PASS" if ok else "FAIL",
+             f"{city['name']} banner on hex {city['cell']} ({water} of {len(nb)} neighbours water; at least "
+             f"{VENICE_MIN_WATER} wanted), not on the most populated hex of the municipality ({old})")]
+
+
 def check(web_dir: Path) -> list[tuple[str, str]]:
     """Phase 2 closing criteria on cities.json and nation.json (SPEC section 8): count, banner cells on land and
-    unique, the ten most populous for a human to judge, every null yield explained, people conserved."""
+    unique, how many banners come from Wikidata coordinates, Venezia's banner in the lagoon (not in Mestre), the ten
+    most populous for a human to judge, every null yield explained, people conserved."""
     web_dir = Path(web_dir)
     paths = {n: web_dir / n for n in ("cities.json", "nation.json", "world.json")}
     missing = [n for n in ("cities.json", "nation.json") if not paths[n].exists()]
@@ -346,6 +429,16 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
              + (f" (off: {', '.join(off[:8])})" if off else ""))
     else:
         out.append(("NOTE", "world.json missing: banner cells not checked against land"))
+    sources = [c.get("position_source") for c in cities]
+    bad = [c["name"] for c, s in zip(cities, sources) if s not in POSITION_SOURCES]
+    if bad:
+        line(False, f"position_source must be one of {sorted(POSITION_SOURCES)}: {', '.join(bad[:8])}")
+    else:
+        fell = [c["name"] for c, s in zip(cities, sources) if s == "residents"]
+        out.append(("NOTE", f"banner positions: {len(cities) - len(fell)} from Wikidata coordinates, {len(fell)} fell "
+                    "back to the most populated hex" + (f" ({', '.join(fell[:8])})" if fell else "")))
+    if paths["world.json"].exists():
+        out.extend(_venice_check(cities, json.loads(paths["world.json"].read_text())))
     cells = [c.get("cell") for c in cities]
     dup = sorted({x for x in cells if cells.count(x) > 1}, key=str)
     line(not dup, f"banner cells unique: {len(set(cells))} distinct of {len(cells)}" + (f" (shared: {dup[:8]})" if dup else ""))

@@ -149,6 +149,51 @@ class PositionTest(unittest.TestCase):
         self.assertTrue(placed["E"][1].endswith("+moved"))
         self.assertNotEqual(placed["E"][0], 7, "never on land outside the regions")
 
+    def test_point_inside_the_central_municipality_takes_that_hex(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        point = (0.3, 0.2)  # inside cell 0, which has fewer residents than cells 1 and 2
+        self.assertEqual(g.cell_at(*point), 0)
+        placed = cities.place(w, g, [("A", 0, 0, point)])
+        self.assertEqual(placed["A"], (0, "wikidata"))
+        self.assertEqual(cities.banner_position(g, 0, point), (0.3, 0.2, "wikidata"), "x, y = the point itself")
+
+    def test_point_on_water_goes_to_the_nearest_land_hex_of_the_province(self):
+        w = self.world()
+        w["owner"][3] = -1  # cell 3 is water
+        g = HexGrid(**w["grid"])
+        point = (7.5, 0.6)  # in cell 3; cell 6 (centre 6.50, 2.25) is nearer than cell 2 (5.20, 0)
+        self.assertEqual(g.cell_at(*point), 3)
+        self.assertEqual(cities.place(w, g, [("A", 1, 0, point)])["A"], (6, "wikidata+nearest"))
+        w["owner"][6] = 1  # cell 6 belongs to another province: the nearest of province 0 is cell 2
+        self.assertEqual(cities.place(w, g, [("A", 1, 0, point)])["A"], (2, "wikidata+nearest"))
+
+    def test_point_on_land_outside_the_regions_or_off_the_grid(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        self.assertEqual(g.cell_at(9.1, 2.25), 7)  # cell 7: land outside the regions
+        cell, how = cities.place(w, g, [("A", 1, 0, (9.1, 2.25))])["A"]
+        self.assertEqual(how, "wikidata+nearest")
+        self.assertIn(cell, (3, 6), "a neighbour of cell 7 in province 0")
+        self.assertEqual(cities.place(w, g, [("A", 1, 0, (-50.0, -50.0))])["A"], (0, "wikidata+nearest"))
+
+    def test_missing_coordinates_fall_back_to_the_residents_rule(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        placed = cities.place(w, g, [("A", 0, 0, None), ("C", 2, 0, None)])
+        self.assertEqual(placed, {"A": (1, "own"), "C": (4, "samples")})
+        x, y, source = cities.banner_position(g, 1, None)
+        self.assertEqual(source, "residents")
+        self.assertEqual((x, y), g.center(*g.col_row(1)), "x, y = the hex centre")
+
+    def test_two_cities_wanting_the_same_hex(self):
+        w = self.world()
+        g = HexGrid(**w["grid"])
+        point = (0.6, 0.0)  # in cell 0; of its neighbours, cell 1 is the nearest to the point
+        placed = cities.place(w, g, [("A", 0, 0, point), ("B", 0, 0, point)])
+        self.assertEqual(placed["A"], (0, "wikidata"), "the bigger city chooses first")
+        self.assertEqual(placed["B"], (1, "wikidata+moved"))
+
     def test_footprint_majority(self):
         w = self.world()
         feet = cities.footprints(w, {"A": ["021001"], "B": ["021002", "021003"]})
@@ -223,6 +268,33 @@ class CitizensTest(unittest.TestCase):
         self.assertTrue(r["specialists"])
         self.assertEqual(r["specialists"][0]["key"], "elder")
         self.assertEqual(sum(r["age"]["figures"].values()), 10)
+
+
+class VeniceCheckTest(unittest.TestCase):
+    """cities._venice_check on a 3×3 world: cell 4 is an island of Venezia, one neighbour its populous mainland."""
+
+    def world(self):
+        g = HexGrid(1.5, 3, 3)
+        mainland = g.neighbours(4)[0]
+        owner = [-1] * 9
+        county = [-1] * 9
+        pop = [0] * 9
+        for c, p in ((4, 10), (mainland, 100)):
+            owner[c], county[c], pop[c] = 0, 0, p
+        return {"grid": g.to_dict(), "owner": owner, "county": county, "pop": pop,
+                "counties": [{"geoid": "027042", "name": "Venezia"}]}, mainland
+
+    def test_island_passes_mainland_fails(self):
+        w, mainland = self.world()
+        city = {"name": "Venezia", "centre": "027042"}
+        [(lv, msg)] = cities._venice_check([{**city, "cell": 4}], w)
+        self.assertEqual(lv, "PASS", msg)
+        [(lv, msg)] = cities._venice_check([{**city, "cell": mainland}], w)
+        self.assertEqual(lv, "FAIL", msg)
+
+    def test_no_venice_is_a_note(self):
+        w, _ = self.world()
+        self.assertEqual(cities._venice_check([{"name": "X", "centre": "021001", "cell": 4}], w)[0][0], "NOTE")
 
 
 class BuiltDataTest(unittest.TestCase):

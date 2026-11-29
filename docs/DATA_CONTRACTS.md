@@ -64,6 +64,11 @@ Additions to the original contract are marked **(fork)** where they appear. Sect
   `Source.discard(rel_path)` forgets a cached file that turned out to be bad. All three wrap `core.fetch`.
   The file formats the standard library does not read are read by hand: polygon shapefiles and dBase tables
   (`core/geo.py`), tiled DEFLATE GeoTIFFs (`core/tiff.py`).
+* **Sources that read another interim (fork)**: `wikidata_comuni` keeps only the 842 municipalities of the `situas`
+  interim and lists those without coordinates in `missing`, so `situas` must be processed first (sources are
+  processed in id order, which already does it). Interim: `comuni: {code: {item, lon, lat, labels: {it, de, lld}}}`
+  (a label is null where the item has none; the labels are not used yet), `missing`, `several_items`,
+  `several_coords`, `endpoint` (the endpoint that answered).
 * Under `--offline` (`core.fetch.OFFLINE`, `Source.offline`) sources skip discovery requests and use the newest complete
   cached data; a download of a file that is not cached raises `OfflineError`.
 * **Builder checks.** Any module in `pipeline/build/` may define `check(web_dir: Path) -> list[(level, message)]`, level one
@@ -158,8 +163,10 @@ system (SLL 2021)** whose central municipality is in the two regions: 52 today.
                                   // bilingual where there is one ("Bolzano/Bozen")
   "states": ["PD", "VE"],         // abbrs of the provinces of its members in the regions, most populous first
   "metro": true, "capital": false, // every city: there is no national capital on this map
-  "x": 133.8, "y": 204.8,         // centre of the banner cell (map km), see "Position"
-  "cell": 8696,                   // land cell of the regions (owner >= 0), unique per city; banners anchor here
+  "x": 133.9, "y": 203.0,         // the central municipality's Wikidata point (map km), see "Position"
+  "cell": 8602,                   // land cell of the regions (owner >= 0), unique per city; banners anchor here
+  "position_source": "wikidata",  // (fork) "wikidata" (x, y = the Wikidata point) or "residents" (fallback, x, y =
+                                  // the centre of the most populated hex of the central municipality)
   "population": 636092,           // residents on 1 January of nation.json `year` (Istat), members in the regions
   "employed": 284624,             // employed residents aged 15+ (Istat permanent census, nation.json years.employed)
   "yields": {"food": 5121, "production": 76992, "gold": 14919243000, "science": 36722, "culture": 1853},  // see docs/RESE.md
@@ -197,11 +204,20 @@ system (SLL 2021)** whose central municipality is in the two regions: 52 today.
 * **Gold (`gdp`)** = the sum of the members' value added; a member Istat suppressed (2023: Arsiero 024007 and Laghi
   024049, in Schio's SLL) is left out and listed in `gdp_suppressed` (never reconstructed). `gdp` is null only if every
   member is suppressed. Unit `eur`.
-* **Position (fork rule)**: the banner cell is the hex with the most census residents (`_world.pop`) among the hexes
-  whose municipality (`_world.county`) is the central municipality; if it has none, among the hexes where one of its
-  7 sample points falls. Ties: more samples in the municipality, then the lower cell index. Bigger cities choose first;
-  a taken hex passes to the next candidate, then to the nearest free land cell of the regions within 2 rings. `x`, `y`
-  = that hex's centre. The rule is also written in nation.json `position_rule`.
+* **Position (fork rule, decided on 29 November 2026)**: the banner goes to the historic centre of the central
+  municipality, taken from its coordinates in Wikidata (P625, source `wikidata_comuni`), projected to map km. The
+  banner cell is the land cell of the regions (`owner >= 0`) that contains that point; if the point falls on water,
+  on land outside the regions or off the grid, the land cell of the central municipality's province (`owner ==` its
+  index) whose centre is nearest to the point (searched within 10 rings, then over the whole grid; ties: lower
+  index). The cell need not be assigned to the central municipality itself (`_world.county` is decided by the cell's
+  centre sample): a town on a municipal border can sit on a hex counted for the neighbour. `x`, `y` = the projected
+  point, not the hex centre; `position_source` = `"wikidata"`. **Fallback** for a central municipality without
+  Wikidata coordinates (none today): the earlier rule, the hex with the most census residents (`_world.pop`) among
+  the hexes whose municipality is the central one, or, if it has none, among the hexes where one of its 7 sample
+  points falls (ties: more samples in the municipality, then the lower cell index); `x`, `y` = that hex's centre,
+  `position_source` = `"residents"`. Either way, bigger cities choose first; a taken hex passes to the next
+  candidate, then to the nearest free land cell of the regions within 2 rings. The rule is also written in
+  nation.json `position_rule`.
 * **`footprint`**: a land cell of the regions (`owner >= 0`) belongs to a city when at least 4 of its 7 municipality
   samples (`_world.county_samples`) fall in the city's `counties`. The city's own `cell` is always included, so
   `footprint` is never empty.
@@ -218,6 +234,9 @@ comes near it). Today every city, every province and the nation have a rate. `ch
 none while `growth_years` is set, if rows disagree on `growth_years`, or if it does not end at nation.json `year`.
 
 **Checks** (`cities.check`, the Phase 2 closing criteria): 52 cities; banner cells on land of the regions and unique;
+`position_source` valid, with a count of banners from Wikidata and of fallbacks; the banner of the city centred on
+Venezia (027042) not on the municipality's most populated hex (world.json `pop`, i.e. Mestre) and with at least 4 of
+its 6 neighbours water (the lagoon's historic centre);
 the ten most populous listed for a human to judge; every null yield explained (only Gold, by `gdp_suppressed`);
 population of the cities + of the `outside_sll` municipalities = the nation's population; `pop_scale` lets the third
 city reach the top city-art tier.
