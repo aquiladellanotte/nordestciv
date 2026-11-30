@@ -180,13 +180,13 @@ Decisi il 30 novembre 2026, alla chiusura della Fase 6:
 - Le costanti del territorio (raggio dell'esagono, margine, regioni, anno dei confini) stanno in
   `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
 - I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
-- `pipeline check` non deve avere FAIL: dalla Fase 5 passa pulito (96 PASS). I test sono 338.
+- `pipeline check` non deve avere FAIL: dalla Fase 5 passa pulito (96 PASS). I test sono 339.
 - **Il sito si pubblica con un push su `main`** (progetto Vercel `nordestciv`, dominio `nordest.virtualux.it`,
   Root Directory `web`). Il connettore Vercel della sessione può leggere ma non creare progetti (403).
 - Pacchetto: `pipeline package` scrive `dist/nordest/` (radice del sito) e `dist/nordest.zip`. Su Vercel il progetto
   ha Root Directory `web`; `web/.vercelignore` esclude `dev/`.
 - Statistiche: `web/js/app/analytics.js`, Web Analytics di Vercel, senza cookie; si carica solo sul sito pubblicato.
-  `ANALYTICS_ON` è `false` finché Filippo non attiva Web Analytics nel progetto Vercel (prima lo script dà 404).
+  Filippo ha attivato Web Analytics nel progetto Vercel il 30 novembre 2026 e `ANALYTICS_ON` è `true`.
   `tests/test_privacy.py` fa fallire i test se il sito imposta un cookie o contatta altri server.
 - Materiali di lancio: `lancio/` (si rigenerano con `node web/dev/lancio.cjs`, vedi `lancio/LEGGIMI.md`).
   Verifica a campione: `docs/VERIFICA.md` e gli script in `docs/verifica/`.

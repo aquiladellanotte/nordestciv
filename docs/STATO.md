@@ -16,9 +16,8 @@ push su `main`.
   pronta da servire, e lo stesso contenuto in `dist/nordest.zip`. Non contiene le pagine di sviluppo né nulla
   dell'originale americano.
 - **Codice sorgente**: nell'aiuto c'è il link al repository GitHub, al posto dello zip.
-- **Statistiche senza cookie**: quelle di Vercel (Web Analytics), scelte da Filippo al posto di PostHog. Il codice
-  è pronto ma **spento** finché Filippo non attiva Web Analytics nel progetto Vercel: prima di allora l'indirizzo
-  dello script non esiste. Non si carica se il browser chiede di non essere tracciato.
+- **Statistiche senza cookie**: quelle di Vercel (Web Analytics), scelte da Filippo al posto di PostHog e accese il
+  30 novembre. Non si caricano se il browser chiede di non essere tracciato.
 - **README** in italiano, sul nostro progetto. Tolte le immagini degli Stati Uniti.
 - **Materiali di lancio** nella cartella `lancio/`: trailer, nove immagini delle province, dieci schede città,
   immagine di anteprima per i link, dieci fatti dalla mappa (`INSIGHT.md`), scheda del progetto (`SCHEDA.md`), e
@@ -118,8 +117,8 @@ durevole dei materiali); le ore di lavoro nella scheda le scrive Filippo.
 
 ### Che cosa resta da fare a Filippo
 
-1. **Attivare le statistiche**: nel progetto Vercel `nordestciv`, «Analytics → Enable». Poi va acceso l'interruttore
-   `ANALYTICS_ON` in `web/js/app/analytics.js` e fatto un push.
+1. ~~Attivare le statistiche~~: fatto il 30 novembre. Filippo ha attivato Web Analytics nel progetto Vercel e
+   l'interruttore `ANALYTICS_ON` è stato acceso con un push.
 2. **Cancellare il progetto doppione** `nordestciv-web`.
 3. **Proporre la mappa a EarthCiv**: il testo è in `lancio/EARTHCIV.md`.
 4. **Scrivere le ore di lavoro** in `lancio/SCHEDA.md`.

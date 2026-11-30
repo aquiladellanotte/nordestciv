@@ -12,7 +12,7 @@
 // views live in the URL hash, so in practice one page view per visit. No custom events (they need a paid plan).
 // tests/test_privacy.py checks these guards.
 
-export const ANALYTICS_ON = false; // turn on after Web Analytics is enabled in the Vercel project (the script route exists only then)
+export const ANALYTICS_ON = true; // Web Analytics was enabled in the Vercel project on 30 November 2026
 // The published site and the Vercel addresses of its projects (nordestciv, nordestciv-web: production, branch and
 // deployment URLs such as nordestciv-git-main-<team>.vercel.app).
 export const ANALYTICS_HOSTS = [/^nordest\.virtualux\.it$/, /^nordestciv(-[a-z0-9-]+)?\.vercel\.app$/];
