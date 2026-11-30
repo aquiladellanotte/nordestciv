@@ -163,8 +163,16 @@ Decisi il 29 novembre 2026, per la Fase 6:
 - Statistiche: PostHog senza cookie. Hosting: Vercel.
 - README: in italiano, sul nostro progetto, senza le parti dell'originale che qui non esistono; dell'originale si
   dice solo di chi è e dove si trova.
-- Sottodominio `nordest.virtualux.it`: Filippo ha chiesto di crearlo dal connettore Vercel, se possibile. La
-  pubblicazione del sito resta in attesa della sua approvazione (SPEC §8).
+- Sottodominio `nordest.virtualux.it`: creato da Filippo su Vercel, insieme al progetto `nordestciv`.
+
+Decisi il 30 novembre 2026, alla chiusura della Fase 6:
+
+- **Pubblicazione approvata**: si pubblica con un push su `main`, che è il ramo di produzione su Vercel.
+- Statistiche: quelle di Vercel (Web Analytics) al posto di PostHog.
+- Valore aggiunto per addetto: resta la nostra divisione, non il rapporto pubblicato da ISTAT.
+- Colonna sonora del trailer: va bene quella sintetizzata dal codice.
+- Ore di lavoro nella scheda del progetto: le scrive Filippo.
+- EarthCiv: il testo della proposta è in `lancio/EARTHCIV.md`; la invia Filippo.
 
 ## Note pratiche
 
@@ -173,12 +181,12 @@ Decisi il 29 novembre 2026, per la Fase 6:
   `pipeline/core/region.py`; le soglie di rilievo, uso del suolo e fiumi in testa a `pipeline/build/world.py`.
 - I moduli americani rimossi si leggono dal primo commit: `git show 1a9fbdd:pipeline/build/<nome>.py`.
 - `pipeline check` non deve avere FAIL: dalla Fase 5 passa pulito (96 PASS). I test sono 338.
-- **Il sito non è ancora pubblicato**: serve l'approvazione di Filippo (SPEC §8). Come si pubblica è scritto in
-  `docs/STATO.md`, Fase 6. Il connettore Vercel della sessione non può creare progetti (403): non insistere.
+- **Il sito si pubblica con un push su `main`** (progetto Vercel `nordestciv`, dominio `nordest.virtualux.it`,
+  Root Directory `web`). Il connettore Vercel della sessione può leggere ma non creare progetti (403).
 - Pacchetto: `pipeline package` scrive `dist/nordest/` (radice del sito) e `dist/nordest.zip`. Su Vercel il progetto
   ha Root Directory `web`; `web/.vercelignore` esclude `dev/`.
-- Statistiche: `web/js/app/analytics.js`, PostHog senza cookie, spento finché `POSTHOG_KEY` è vuoto.
-  `tests/test_privacy.py` fa fallire i test se il sito imposta un cookie o se PostHog perde le opzioni senza memoria.
+- Statistiche: `web/js/app/analytics.js`, Web Analytics di Vercel, senza cookie; si carica solo sul sito pubblicato.
+  `tests/test_privacy.py` fa fallire i test se il sito imposta un cookie o contatta altri server.
 - Materiali di lancio: `lancio/` (si rigenerano con `node web/dev/lancio.cjs`, vedi `lancio/LEGGIMI.md`).
   Verifica a campione: `docs/VERIFICA.md` e gli script in `docs/verifica/`.
 - Testi dell'interfaccia: tutti in `web/js/strings.js` (le regole sono nel commento in testa: chiavi, parametri,
