@@ -1,19 +1,18 @@
 """Guard for the promise "no cookies, no banner" (SPEC section 10), by a static scan of the public site's source
-(web/index.html, web/js/**, not web/dev/):
+(web/index.html, web/js/**, web/css/**, not web/dev/):
 
-* the site's own code never sets a cookie;
-* the site's own code writes only the localStorage keys listed in docs/DATA_CONTRACTS.md, and nothing to
-  sessionStorage or IndexedDB;
-* the PostHog start-up in web/js/app/analytics.js keeps its no-storage options, does nothing while no key is set,
-  loads the library only from PostHog's EU host, and is the only place that names posthog;
+* the site's own code never sets a cookie, and uses no sessionStorage, IndexedDB, Cache API or service worker;
+* it writes only the localStorage keys listed in docs/DATA_CONTRACTS.md;
+* it contacts no other host: every request it makes is relative to the site (Vercel's analytics script included);
+* the analytics script (web/js/app/analytics.js) is added only behind its host guard and the GPC / Do Not Track guard;
+* the only analytics service named in the site and the tests is Vercel's;
 * the help panel links the public repository and no source zip.
 """
 
 import re
 import unittest
-from pathlib import Path
 
-from test_interface_language import WEB, code_lines, site_files
+from test_interface_language import ROOT, WEB, code_lines, site_files
 
 ANALYTICS = WEB / "js" / "app" / "analytics.js"
 
@@ -22,20 +21,6 @@ LOCAL_STORAGE_KEYS = {
     "nordest.recentLenses",     # the lenses in the dock's quick slots (ui/lenses.js)
     "cityview.legendOpen",      # City View legend folded or open (ext/cityView/index.js)
     "advisors.explorer.v2",     # the Explorer's level, columns and scatter axes (ext/advisors/views/explorer.js)
-}
-
-# The options that keep PostHog from storing anything on the device, as they must appear in POSTHOG_CONFIG.
-NO_STORAGE = {
-    "cookieless_mode": '"always"',
-    "persistence": '"memory"',
-    "disable_persistence": "true",
-    "person_profiles": '"never"',
-    "autocapture": "false",
-    "capture_pageview": "false",
-    "disable_session_recording": "true",
-    "disable_surveys": "true",
-    "advanced_disable_flags": "true",
-    "disable_external_dependency_loading": "true",
 }
 
 
@@ -73,37 +58,60 @@ class NoCookiesTest(unittest.TestCase):
         self.assertEqual(keys, LOCAL_STORAGE_KEYS)
 
 
+class NoThirdPartyTest(unittest.TestCase):
+    def test_requests_are_relative(self):
+        """fetch(), import() and script/link/img sources in code are relative: no other host is contacted.
+        (Absolute URLs in the site are links the visitor clicks, and the <head>'s canonical and preview addresses.)"""
+        found = []
+        pat = re.compile(r"""(?:fetch|import)\(\s*[`"']https?:|\.src\s*=\s*[`"']https?:|<(?:script|img|link)[^>]*(?:src|href)=["']https?:""")
+        for p in site_files():
+            for n, line in code_lines(p):
+                if pat.search(line) and 'rel="canonical"' not in line:
+                    found.append(f"{p.relative_to(WEB)}:{n}: {line.strip()[:120]}")
+        self.assertEqual(found, [], "requests to another host:\n" + "\n".join(found))
+
+
 class AnalyticsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.src = ANALYTICS.read_text(encoding="utf-8")
-        m = re.search(r"export const POSTHOG_CONFIG = \{(.*?)\n\};", cls.src, re.S)
-        cls.config = m.group(1) if m else ""
 
-    def test_no_storage_options(self):
-        self.assertTrue(self.config, "POSTHOG_CONFIG not found in app/analytics.js")
-        for opt, value in NO_STORAGE.items():
-            self.assertRegex(self.config, rf"\n\s*{opt}:\s*{re.escape(value)},", f"PostHog option {opt}: {value} lost")
-        # the init call passes this object, not a copy with other storage settings
-        self.assertRegex(self.src, r"lib\.init\(POSTHOG_KEY,\s*\{\s*\.\.\.POSTHOG_CONFIG,")
-        tail = self.src[self.src.index("lib.init(POSTHOG_KEY"):]
-        for opt in ("persistence", "cookieless_mode", "disable_persistence", "autocapture"):
-            self.assertNotRegex(tail.split("});")[0], rf"\b{opt}\s*:", f"init overrides {opt}")
+    def test_same_origin_script(self):
+        self.assertIn('const SCRIPT = "/_vercel/insights/script.js";', self.src)
+        self.assertNotRegex(code(ANALYTICS), r"https?://")
 
-    def test_off_without_a_key(self):
-        self.assertRegex(self.src, r'export const POSTHOG_KEY = "[^"]*";')
-        self.assertRegex(self.src, r"if \(started \|\| !POSTHOG_KEY \|\| isLocal\(\) \|\| blockedByBrowser\(\)\) return;")
+    def test_guards(self):
+        self.assertRegex(self.src, r"export const ANALYTICS_ON = (true|false);")
+        self.assertIn("nordest\\.virtualux\\.it", self.src)
+        guard = re.search(r"export function analyticsActive\(\) \{(.*?)\n\}", self.src, re.S)
+        self.assertTrue(guard, "analyticsActive() not found")
+        for part in ("ANALYTICS_ON", 'location.protocol === "https:"', "ANALYTICS_HOSTS.some", "!blockedByBrowser()"):
+            self.assertIn(part, guard.group(1))
         self.assertIn("globalPrivacyControl", self.src)
         self.assertIn("doNotTrack", self.src)
+        init = re.search(r"export function initAnalytics\(\) \{(.*?)\n\}", self.src, re.S).group(1)
+        self.assertRegex(init, r"^\s*if \(started \|\| !analyticsActive\(\)\) return;")
+        # the script element is created in one place only
+        self.assertEqual(len(re.findall(r'createElement\("script"\)', self.src)), 1)
 
-    def test_eu_host_only(self):
-        self.assertIn('export const POSTHOG_HOST = "https://eu.i.posthog.com";', self.src)
-        self.assertNotIn("us.i.posthog.com", self.src)
+    def test_hosts(self):
+        js = re.search(r"export const ANALYTICS_HOSTS = (\[.*?\]);", self.src).group(1)
+        hosts = [re.compile(p) for p in re.findall(r"/(\^.*?\$)/", js)]
+        ok = ["nordest.virtualux.it", "nordestciv.vercel.app", "nordestciv-git-main-virtualux.vercel.app",
+              "nordestciv-web.vercel.app"]
+        no = ["localhost", "127.0.0.1", "example.com", "nordest.virtualux.it.evil.com", "other.vercel.app",
+              "x.nordest.virtualux.it"]
+        for h in ok:
+            self.assertTrue(any(r.search(h) for r in hosts), h)
+        for h in no:
+            self.assertFalse(any(r.search(h) for r in hosts), h)
 
-    def test_only_the_analytics_module_names_posthog(self):
-        others = [str(p.relative_to(WEB)) for p in site_files()
-                  if p != ANALYTICS and re.search(r"posthog", code(p), re.I)]
-        self.assertEqual(others, [])
+    def test_only_vercel_analytics(self):
+        """No other analytics service is named in the site or the tests (this file names them only in the pattern)."""
+        pat = re.compile("post" + "hog|google-?analytics|gtag\\(|plausible|matomo", re.I)
+        files = list(site_files()) + sorted((ROOT / "tests").glob("*.py"))
+        found = [str(p) for p in files if pat.search(p.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [])
 
     def test_repository_link_not_a_zip(self):
         strings = (WEB / "js" / "strings.js").read_text(encoding="utf-8")

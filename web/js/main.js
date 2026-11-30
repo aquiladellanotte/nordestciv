@@ -117,11 +117,8 @@ async function main() {
     requestDraw();
     url.schedule();
   });
-  // (fork) Opening the help or an Almanac page is announced as an app event ("help", "almanac" {page}), which the
-  // visit count listens to (app/analytics.js).
-  const pedia = initPedia({ world, nation, lenses: lensFile, sources: sources || [], w, resources, states,
-    onShow: (page) => events.emit("almanac", { page }) });
-  const help = initHelp({ onOpen: () => events.emit("help", {}) });
+  const pedia = initPedia({ world, nation, lenses: lensFile, sources: sources || [], w, resources, states });
+  const help = initHelp();
 
   // --- static layer cache ----------------------------------------------------------------------------------------
   // Tiles, glyphs, rivers, borders, labels and resources are rendered into an offscreen canvas covering the view
@@ -1370,8 +1367,8 @@ async function main() {
   setTimeout(kickEager, 400);
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
   installExtensions(app).finally(() => url.settle());
-  // (fork) Visit statistics, after the first paint. Does nothing at all while no project key is set (app/analytics.js).
-  requestAnimationFrame(() => setTimeout(() => initAnalytics(app), 0));
+  // (fork) Visit statistics, after the first paint: only on the published site (app/analytics.js).
+  requestAnimationFrame(() => setTimeout(initAnalytics, 0));
 }
 
 main().catch((err) => {

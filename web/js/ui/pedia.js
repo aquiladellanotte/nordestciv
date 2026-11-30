@@ -132,7 +132,6 @@ export function initPedia(data) {
     // Every page ends with the credits and the invitation to get in touch (SPEC section 10).
     body.innerHTML = pages[name]() + creditsHtml();
     body.scrollTop = 0;
-    data.onShow?.(name); // (fork) the page shown, for the visit count (app/analytics.js)
     nav.querySelectorAll("button").forEach((b) => {
       const on = b.dataset.page === name;
       b.classList.toggle("active", on);

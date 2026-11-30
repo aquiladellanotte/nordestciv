@@ -52,7 +52,7 @@ const it = {
     logoAlt: "Virtualux",
     // The public repository, linked from the help panel (licence: MIT).
     sourceUrl: "https://github.com/aquiladellanotte/nordestciv",
-    // Visit statistics (app/analytics.js): shown under the credits only while analytics is switched on.
+    // Visit statistics (app/analytics.js): shown under the credits only where they run on the page.
     privacyUrl: "https://www.virtualux.it/it-it/privacy-policy",
     analyticsNoteHtml: 'Le visite sono contate senza cookie e senza profilazione. <a href="{privacy}" target="_blank" rel="noopener">Informativa sulla privacy</a>.',
   },
@@ -256,7 +256,7 @@ const it = {
         [["Esc"], "Chiude aiuto, ricerca e Almanacco, poi il pannello"],
       ]],
     ],
-    footHtml: "Ogni numero viene da dati pubblici: le fonti sono nell'<b>Almanacco</b>. L'indirizzo nella barra del browser riapre sempre questa stessa vista. <a href=\"{source}\" target=\"_blank\" rel=\"noopener\" data-track=\"source\">Codice sorgente su GitHub</a> (licenza MIT).",
+    footHtml: "Ogni numero viene da dati pubblici: le fonti sono nell'<b>Almanacco</b>. L'indirizzo nella barra del browser riapre sempre questa stessa vista. <a href=\"{source}\" target=\"_blank\" rel=\"noopener\">Codice sorgente su GitHub</a> (licenza MIT).",
   },
 
   // --- city and province quick panels (ui/infoPanel.js, cityPanel.js, statePanel.js) ------------------------------
