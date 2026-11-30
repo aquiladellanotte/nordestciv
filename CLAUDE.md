@@ -186,6 +186,7 @@ Decisi il 30 novembre 2026, alla chiusura della Fase 6:
 - Pacchetto: `pipeline package` scrive `dist/nordest/` (radice del sito) e `dist/nordest.zip`. Su Vercel il progetto
   ha Root Directory `web`; `web/.vercelignore` esclude `dev/`.
 - Statistiche: `web/js/app/analytics.js`, Web Analytics di Vercel, senza cookie; si carica solo sul sito pubblicato.
+  `ANALYTICS_ON` è `false` finché Filippo non attiva Web Analytics nel progetto Vercel (prima lo script dà 404).
   `tests/test_privacy.py` fa fallire i test se il sito imposta un cookie o contatta altri server.
 - Materiali di lancio: `lancio/` (si rigenerano con `node web/dev/lancio.cjs`, vedi `lancio/LEGGIMI.md`).
   Verifica a campione: `docs/VERIFICA.md` e gli script in `docs/verifica/`.

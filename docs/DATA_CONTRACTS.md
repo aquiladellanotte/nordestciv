@@ -1172,8 +1172,9 @@ A downloaded file has no `delivery`.
   projects' own addresses), and the browser sends neither Global Privacy Control nor Do Not Track. Anywhere else
   (localhost, `file:`, another static host) nothing is added, so nothing can fail to load. `ANALYTICS_ON = false`
   switches it off everywhere.
-* **What is counted** is what Vercel's script counts by itself: a page view on load (URL, referrer, and on Vercel's
-  side country, browser, OS and device type), and a new one only when the path changes. Every view of this site is
+* **What is counted** is what Vercel's script counts by itself: a page view on load (the address as loaded, hash
+  included in what the script sends; the referrer; on Vercel's side country, browser, OS and device type), and a new
+  one only when the path changes. Every view of this site is
   on the path `/` (they live in the hash), so in practice one page view per visit: which city, lens or advisor a
   visitor opens afterwards is not counted. No custom events (Vercel includes them only on paid plans), no `beforeSend`.
 * **What is stored on the device by Vercel's script: nothing.** It sets no cookie; it reads the localStorage key

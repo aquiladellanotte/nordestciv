@@ -1,11 +1,12 @@
 # Stato del progetto
 
-## Fase 6, verifica e rilascio — pronta, in attesa dell'approvazione di Filippo (29 novembre 2026)
+## Fase 6, verifica e rilascio — chiusa, sito pubblicato il 30 novembre 2026
 
 ![L'immagine di anteprima del sito](../lancio/anteprima-1200x627.png)
 
-**Il sito non è stato pubblicato.** SPEC §8 chiede l'approvazione di Filippo prima di pubblicare: tutto è pronto e
-fermo a quel punto.
+**Il sito è pubblicato su [nordest.virtualux.it](https://nordest.virtualux.it/).** Filippo ha approvato la
+pubblicazione il 30 novembre e ha creato il progetto e il sottodominio su Vercel; la pubblicazione è avvenuta con un
+push su `main`.
 
 ### Cosa è fatto
 
@@ -15,9 +16,9 @@ fermo a quel punto.
   pronta da servire, e lo stesso contenuto in `dist/nordest.zip`. Non contiene le pagine di sviluppo né nulla
   dell'originale americano.
 - **Codice sorgente**: nell'aiuto c'è il link al repository GitHub, al posto dello zip.
-- **Statistiche senza cookie**: PostHog è integrato ma **spento** finché non si inserisce la chiave del progetto.
-  Conta le viste aperte e i clic su «Contatta Virtualux» e sul link al repository; non manda il testo cercato né la
-  posizione sulla mappa; non si carica se il browser chiede di non essere tracciato.
+- **Statistiche senza cookie**: quelle di Vercel (Web Analytics), scelte da Filippo al posto di PostHog. Il codice
+  è pronto ma **spento** finché Filippo non attiva Web Analytics nel progetto Vercel: prima di allora l'indirizzo
+  dello script non esiste. Non si carica se il browser chiede di non essere tracciato.
 - **README** in italiano, sul nostro progetto. Tolte le immagini degli Stati Uniti.
 - **Materiali di lancio** nella cartella `lancio/`: trailer, nove immagini delle province, dieci schede città,
   immagine di anteprima per i link, dieci fatti dalla mappa (`INSIGHT.md`), scheda del progetto (`SCHEDA.md`), e
@@ -35,7 +36,7 @@ Il codice è stato scritto da sottoagenti su Opus; la sessione principale ha pia
 | `check` senza FAIL e test verdi | **Soddisfatto**: 96 PASS, 0 FAIL; 338 test |
 | Venti numeri scelti a caso confrontati a mano con la fonte, in `docs/VERIFICA.md` | **Soddisfatto**: 20 su 20 coincidono, 11 identici e 9 entro l'arrotondamento con cui la mappa li mostra |
 | `web/data` sotto i 10 MB circa | **Soddisfatto**: 2,3 MB |
-| Approvazione di Filippo prima di pubblicare | **In attesa** |
+| Approvazione di Filippo prima di pubblicare | **Data il 30 novembre 2026**; sito pubblicato lo stesso giorno |
 
 ### La verifica a campione
 
@@ -78,12 +79,10 @@ Le ore di lavoro non sono registrate da nessuna parte nel repository: la scheda 
 
 ### Limiti e cose da sapere
 
-- **PostHog e la promessa «niente cookie».** In modalità senza cookie PostHog non salva nulla sul dispositivo, ma
-  all'avvio la sua libreria scrive e cancella subito due valori di prova nella memoria locale del browser. Se questo
-  basti a restare senza banner è una valutazione legale di Filippo. L'alternativa è mandare gli eventi senza la
-  libreria di PostHog.
-- **Niente statistiche per paese o città**: in quella modalità gli eventi perdono l'indirizzo IP prima
-  dell'elaborazione.
+- **Che cosa contano le statistiche di Vercel.** Una vista per ogni caricamento della pagina, con l'indirizzo di
+  arrivo, la provenienza, il paese e il tipo di dispositivo. Non contano che cosa si apre dopo (città, lenti,
+  consiglieri) né i clic sul pulsante di contatto: gli eventi personalizzati richiedono un piano a pagamento. Vercel
+  dichiara di non usare cookie e di riconoscere il visitatore con un'impronta della richiesta, scartata dopo 24 ore.
 - **Il sito salva tre preferenze nel browser**, nessun cookie: le ultime lenti usate, la legenda della vista città
   aperta o chiusa, le colonne scelte nell'Explorer.
 - **Valore aggiunto per addetto.** ISTAT pubblica anche un proprio rapporto, calcolato su addetti non arrotondati.
@@ -92,40 +91,38 @@ Le ore di lavoro non sono registrate da nessuna parte nel repository: la scheda 
 - **Immagine condivisa della vista iniziale**: ha i lati vuoti, perché le due regioni sono alte e strette e la scheda
   è larga. L'anteprima per i link è fatta a parte e non ha questo difetto.
 - **`lancio/` pesa 70 MB** ed è nel repository.
-- **Pubblicazione da Git non provata.** L'esclusione delle pagine di sviluppo (`web/.vercelignore`) è scritta secondo
-  la documentazione di Vercel ma si può verificare solo con un deploy vero: dopo il primo va controllato che
-  `/dev/art.html` risponda 404.
-- **Sottodominio**: il connettore Vercel di questa sessione può leggere l'account ma non creare progetti (risposta
-  403). `virtualux.it` ha già i DNS su Vercel, quindi il sottodominio nasce quando Filippo lo aggiunge al progetto.
+- **Due progetti Vercel sullo stesso repository**: `nordestciv` (con il dominio) e `nordestciv-web` (senza). Ogni
+  push li pubblica entrambi; il secondo è un doppione che Filippo può cancellare.
+- **Sottodominio**: il connettore Vercel di questa sessione può leggere l'account ma non creare progetti; lo ha
+  creato Filippo.
 
-### Come si pubblica (dopo l'approvazione)
+### Com'è pubblicato, e che cosa è stato controllato
 
-1. Su Vercel: «Add New → Project», importare il repository GitHub `aquiladellanotte/nordestciv`.
-2. «Root Directory»: `web`. «Framework Preset»: Other. «Build Command»: attivare Override e lasciare vuoto.
-3. Deploy. Attenzione: Vercel pubblica subito il ramo predefinito su un indirizzo `*.vercel.app`.
-4. Controllare che `https://<progetto>.vercel.app/dev/art.html` risponda 404.
-5. «Settings → Domains»: aggiungere `nordest.virtualux.it`.
-6. Per le statistiche: creare un progetto su PostHog Cloud europeo, attivare «Enable cookieless tracking» nelle
-   impostazioni del progetto, incollare la chiave pubblica in `POSTHOG_KEY` (`web/js/app/analytics.js`) e pubblicare
-   di nuovo.
+Il progetto Vercel `nordestciv` è collegato al repository GitHub, con la cartella `web` come radice e nessun comando
+di build. Ogni push su `main` pubblica il sito. Dopo il primo deploy è stato controllato che:
 
-Da quel momento ogni push sul ramo di produzione pubblica il sito. Se si vuole un passaggio in più, in
-«Settings → Environments → Production → Branch Tracking» si può indicare un ramo `release` al posto di `main`.
+- tutti i 92 file del sito pubblicato siano identici, byte per byte, a quelli del repository;
+- le pagine di sviluppo rispondano 404 (`/dev/art.html`, `/dev/trailer.html`), come il resto del repository;
+- il sito non mandi intestazioni che impediscano di aprirlo in un riquadro (serve a EarthCiv).
 
-In alternativa, senza Git: `uv run --frozen python -m pipeline package` e poi caricare la cartella `dist/nordest`.
+Il sito pubblicato non è stato aperto in un browser da questa sessione (da qui si possono solo scaricare i file):
+un'occhiata dal vivo, anche dal telefono, spetta a Filippo.
 
-### Decisioni che servono da Filippo
+In alternativa a Git: `uv run --frozen python -m pipeline package` e poi caricare la cartella `dist/nordest`.
 
-1. **Approvazione alla pubblicazione.**
-2. **PostHog.** Va bene la libreria di PostHog con le due scritture di prova, o preferisci l'invio diretto senza
-   libreria? In entrambi i casi serve la chiave del progetto europeo.
-3. **Ramo di produzione su Vercel**: `main`, oppure un ramo `release` che si aggiorna solo quando decidi tu.
-4. **Valore aggiunto per addetto**: tenere la nostra divisione o mostrare il rapporto pubblicato da ISTAT.
-5. **Colonna sonora del trailer**: tenerla o toglierla.
-6. **`lancio/` nel repository** (70 MB): tenerla lì o spostarla fuori.
-7. **Ore di lavoro** da scrivere in `lancio/SCHEDA.md`.
-8. Dopo la pubblicazione, SPEC §10 suggerisce di proporre la mappa all'elenco EarthCiv: lo fai tu o preparo io il
-   testo?
+### Decisioni prese alla chiusura (30 novembre 2026)
+
+Pubblicazione approvata; ramo di produzione `main`; statistiche di Vercel; valore aggiunto per addetto con la nostra
+divisione; colonna sonora del trailer tenuta; `lancio/` resta nel repository (non serve al sito, ma è l'unica copia
+durevole dei materiali); le ore di lavoro nella scheda le scrive Filippo.
+
+### Che cosa resta da fare a Filippo
+
+1. **Attivare le statistiche**: nel progetto Vercel `nordestciv`, «Analytics → Enable». Poi va acceso l'interruttore
+   `ANALYTICS_ON` in `web/js/app/analytics.js` e fatto un push.
+2. **Cancellare il progetto doppione** `nordestciv-web`.
+3. **Proporre la mappa a EarthCiv**: il testo è in `lancio/EARTHCIV.md`.
+4. **Scrivere le ore di lavoro** in `lancio/SCHEDA.md`.
 
 ---
 
@@ -215,7 +212,8 @@ Che cosa resta in un'altra lingua, e perché:
 ### Dopo la chiusura
 
 Filippo ha risposto il 29 novembre: nome e invito al contatto confermati, ruoli dei consiglieri tenuti per ora, link
-al repository al posto dello zip, PostHog senza cookie, README in italiano. Le decisioni sono in `CLAUDE.md`.
+al repository al posto dello zip, statistiche senza cookie (allora PostHog, poi sostituito da quelle di Vercel), README
+in italiano. Le decisioni sono in `CLAUDE.md`.
 
 ---
 
