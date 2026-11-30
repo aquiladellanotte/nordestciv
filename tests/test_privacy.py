@@ -108,7 +108,7 @@ class AnalyticsTest(unittest.TestCase):
 
     def test_only_vercel_analytics(self):
         """No other analytics service is named in the site or the tests (this file names them only in the pattern)."""
-        pat = re.compile("post" + "hog|google-?analytics|gtag\\(|plausible|matomo", re.I)
+        pat = re.compile("|".join(["post" + "hog", "google" + "-?analytics", "gtag\\(", "plau" + "sible", "mat" + "omo"]), re.I)
         files = list(site_files()) + sorted((ROOT / "tests").glob("*.py"))
         found = [str(p) for p in files if pat.search(p.read_text(encoding="utf-8"))]
         self.assertEqual(found, [])

@@ -1164,31 +1164,26 @@ A downloaded file has no `delivery`.
 
 ## Visit statistics and what the browser stores (fork)
 
-**`app/analytics.js`** (SPEC section 10: visits counted without cookies, so no banner). Settings in one place, at the top
-of the module: `POSTHOG_KEY` (the project's public client key, `phc_…`; empty = off) and `POSTHOG_HOST`
-(`https://eu.i.posthog.com`, PostHog's EU cloud). `main.js` calls `initAnalytics(app)` after the first paint.
-* It does nothing at all, and loads nothing, when `POSTHOG_KEY` is empty, on `localhost` / `127.0.0.1`, or when the
-  browser sends Global Privacy Control or Do Not Track. Otherwise it loads `https://eu-assets.i.posthog.com/static/array.js`
-  (the file the official snippet loads) and starts it with `POSTHOG_CONFIG`: `cookieless_mode: "always"`,
-  `persistence: "memory"`, `disable_persistence: true`, `person_profiles: "never"`, and every automatic capture and
-  extra (autocapture, page views and page leaves, dead and rage clicks, heatmaps, performance, exceptions, session
-  replay, surveys, product tours, conversations, experiments, `/flags`, external scripts) switched off.
-* **What it sends** (and nothing else: `before_send` drops any other event): `$pageview` once per view, with
-  `$current_url` rebuilt from ids only (`/#city=0525`, `/#state=023`, `/#lens=income`, `/#advisor=explorer`,
-  `/#city=0525&view=city`, `/#almanac=Sources`, `/#help=1`; never `at=`, `layers=` or anything typed in the search box)
-  and `view` = `home | city | province | lens | advisor | cityView | almanac | help`. A map view counts once it has
-  stayed for 1 s (pressing L through the lenses is one view); opening the help or an Almanac page counts each time.
-  `contact_click` (the «Contatta Virtualux» button) and `source_click` (the repository link), each with `place` =
-  `help | almanac` and the current view's URL. The referrer is cut to its site (`https://www.linkedin.com`). PostHog
-  adds its standard browser properties (browser, OS, screen size, language, time zone); the distinct id is the
-  constant `$posthog_cookieless`: visitors are counted on PostHog's servers with a daily-salted hash.
-* The links it counts carry `data-track="contact"` (`ui/credits.js`) and `data-track="source"` (`help.footHtml`).
-  `ui/pedia.js` reports each page shown (`onShow`) and `app/help.js` each opening (`onOpen`); `main.js` turns them into
-  the app events `"almanac"` `{page}` and `"help"`.
-* While a key is set, the credits block (help panel and Almanac) ends with `site.analyticsNoteHtml` and the link to
-  Virtualux's privacy policy; without a key the line is not shown.
-* `tests/test_privacy.py` fails if the site's own code sets a cookie, uses sessionStorage or IndexedDB, writes a
-  localStorage key not listed below, or if `POSTHOG_CONFIG` loses one of its no-storage options.
+**`app/analytics.js`** (SPEC section 10: visits counted without cookies, so no banner) uses Vercel Web Analytics.
+`main.js` calls `initAnalytics()` after the first paint; it adds one `<script defer src="/_vercel/insights/script.js">`
+(same origin: the route exists only on a Vercel deployment whose project has Web Analytics enabled).
+* **Guard** (`analyticsActive()`): `ANALYTICS_ON` is true, the page is served over `https:` from a host in
+  `ANALYTICS_HOSTS` (`nordest.virtualux.it`, and `nordestciv.vercel.app` / `nordestciv-….vercel.app` for the Vercel
+  projects' own addresses), and the browser sends neither Global Privacy Control nor Do Not Track. Anywhere else
+  (localhost, `file:`, another static host) nothing is added, so nothing can fail to load. `ANALYTICS_ON = false`
+  switches it off everywhere.
+* **What is counted** is what Vercel's script counts by itself: a page view on load (URL, referrer, and on Vercel's
+  side country, browser, OS and device type), and a new one only when the path changes. Every view of this site is
+  on the path `/` (they live in the hash), so in practice one page view per visit: which city, lens or advisor a
+  visitor opens afterwards is not counted. No custom events (Vercel includes them only on paid plans), no `beforeSend`.
+* **What is stored on the device by Vercel's script: nothing.** It sets no cookie; it reads the localStorage key
+  `__va_attribution` and would write it only if the site called `identify` or `group`, which it does not. Visitors
+  are told apart on Vercel's servers by a hash of the request, discarded after 24 hours.
+* Where the guard is true, the credits block (help panel and Almanac) ends with `site.analyticsNoteHtml` and the link
+  to Virtualux's privacy policy; elsewhere the line is not shown.
+* `tests/test_privacy.py` fails if the site's own code sets a cookie, uses sessionStorage, IndexedDB, the Cache API or
+  a service worker, writes a localStorage key not listed below, requests another host, or if the script loses its
+  host or GPC / Do Not Track guard.
 
 **What the site itself stores** (localStorage only, per browser, never sent anywhere; the page works without it):
 
